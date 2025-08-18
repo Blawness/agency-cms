@@ -1,194 +1,320 @@
-# Project Structure Documentation
+# Project Structure - Context Engineering Guide
 
-This document provides a comprehensive overview of the Agency CMS project structure, helping AI agents understand the codebase organization and locate specific functionality.
+This document helps developers quickly understand the codebase structure for debugging, styling, and development tasks. Use this as a reference when working with AI agents or troubleshooting issues.
 
-## 📁 Root Directory Structure
+## 🚨 Quick Debugging Reference
 
+### Where to Look When Things Break
+
+**Authentication Issues:**
+- `apps/web/app/api/auth/` - Auth API routes
+- `packages/api/auth/` - Auth utilities and types
+- Check `.env.local` for Supabase credentials
+
+**Styling Problems:**
+- `packages/ui/components/` - Component library
+- `packages/ui/theme/` - Design tokens and themes
+- Look for `.native.tsx` files for mobile-specific styles
+
+**Database Errors:**
+- `packages/api/database/` - Database schemas and queries
+- `packages/types/database.types.ts` - Generated types
+- Check Supabase dashboard for connection issues
+
+**Build Failures:**
+- `turbo.json` - Build pipeline configuration
+- `package.json` - Dependencies and scripts
+- Check workspace dependencies in `packages/*/package.json`
+
+## 📁 File Organization for Development
+
+### Apps Directory (`apps/`)
 ```
-agency-cms/
-├── .cursor/                 # Cursor IDE configuration
-├── .github/                 # GitHub workflows and templates
-├── apps/                    # Application packages
-├── packages/                # Shared packages
-├── docs/                    # Documentation files
-├── turbo/                   # Turbo monorepo configuration
-├── .env.example            # Environment variables template
-├── .gitignore              # Git ignore rules
-├── package.json            # Root package.json with workspaces
-├── turbo.json              # Turbo configuration
-└── README.md               # Project overview
-```
-
-## 🏗️ Apps Directory
-
-### `apps/web/` - Main Web Application
-```
-apps/web/
-├── app/                     # Next.js 14 app directory
-│   ├── (auth)/             # Authentication routes
-│   ├── (dashboard)/        # Dashboard routes
-│   ├── (marketing)/        # Marketing/public pages
-│   ├── api/                # API routes
-│   ├── globals.css         # Global styles
-│   ├── layout.tsx          # Root layout
-│   └── page.tsx            # Home page
-├── components/              # Page-specific components
-├── lib/                     # Web-specific utilities
-├── hooks/                   # Custom React hooks
-├── types/                   # Web-specific types
-├── next.config.js          # Next.js configuration
-├── package.json            # Web app dependencies
-└── tsconfig.json           # TypeScript configuration
-```
-
-### `apps/admin/` - Admin Dashboard
-```
-apps/admin/
-├── app/                     # Next.js admin app
-│   ├── (auth)/             # Admin authentication
-│   ├── dashboard/          # Admin dashboard routes
-│   ├── projects/           # Project management
-│   ├── clients/            # Client management
-│   ├── content/            # Content management
-│   ├── analytics/          # Analytics dashboard
-│   └── settings/           # Admin settings
-├── components/              # Admin-specific components
-├── lib/                     # Admin utilities
-├── hooks/                   # Admin hooks
-└── package.json            # Admin dependencies
+apps/
+├── web/                    # Main Next.js app
+│   ├── app/               # App router pages
+│   ├── components/        # Web-specific components
+│   ├── lib/              # Web utilities
+│   └── styles/           # Global styles
+├── admin/                 # Admin dashboard
+│   ├── app/              # Admin routes
+│   └── components/       # Admin components
+└── mobile/               # React Native app (future)
+    ├── app/              # Mobile screens
+    └── components/       # Mobile components
 ```
 
-### `apps/mobile/` - React Native App (Future)
+### Packages Directory (`packages/`)
 ```
-apps/mobile/
-├── app/                     # Expo app directory
-├── components/              # Mobile components
-├── screens/                 # Mobile screens
-├── navigation/              # Navigation configuration
-├── app.json                 # Expo configuration
-├── package.json            # Mobile dependencies
-└── tsconfig.json           # TypeScript configuration
-```
-
-## 📦 Packages Directory
-
-### `packages/ui/` - Shared UI Components
-```
-packages/ui/
-├── components/              # Reusable UI components
-│   ├── atoms/              # Basic components (Button, Input, etc.)
-│   ├── molecules/          # Compound components (Form, Card, etc.)
-│   ├── organisms/          # Complex components (Header, Footer, etc.)
-│   └── templates/          # Page templates
-├── hooks/                   # UI-related hooks
-├── themes/                  # Tamagui themes
-├── tokens/                  # Design tokens
-├── index.ts                # Public API exports
-└── package.json            # UI package dependencies
+packages/
+├── ui/                   # Shared UI components
+│   ├── components/       # Reusable components
+│   ├── theme/           # Design system
+│   └── utils/           # UI utilities
+├── api/                  # Backend logic
+│   ├── database/        # Database operations
+│   ├── auth/            # Authentication
+│   └── validators/      # Zod schemas
+├── types/                # TypeScript definitions
+│   ├── database.types.ts # Generated DB types
+│   └── common.ts        # Shared types
+└── utils/                # Shared utilities
+    ├── constants.ts      # App constants
+    └── helpers.ts        # Helper functions
 ```
 
-### `packages/api/` - API Layer
-```
-packages/api/
-├── schemas/                 # Zod validation schemas
-│   ├── auth.ts             # Authentication schemas
-│   ├── projects.ts         # Project schemas
-│   ├── clients.ts          # Client schemas
-│   └── content.ts          # Content schemas
-├── services/                # API service functions
-│   ├── supabase.ts         # Supabase client
-│   ├── auth.ts             # Authentication service
-│   ├── projects.ts         # Project service
-│   └── clients.ts          # Client service
-├── types/                   # API types
-├── utils/                   # API utilities
-├── index.ts                # Public API exports
-└── package.json            # API package dependencies
-```
+## 🔧 Common Development Tasks
 
-### `packages/utils/` - Shared Utilities
-```
-packages/utils/
-├── constants/               # Application constants
-├── helpers/                 # Helper functions
-├── validators/              # Validation utilities
-├── formatters/              # Data formatting
-├── storage/                 # Storage utilities
-├── index.ts                # Public exports
-└── package.json            # Utils package dependencies
+### Adding a New Component
+
+1. **Create in packages/ui/components/**
+```typescript
+// packages/ui/components/atoms/NewComponent.tsx
+interface NewComponentProps {
+  title: string;
+  onPress?: () => void;
+}
+
+export function NewComponent({ title, onPress }: NewComponentProps) {
+  return (
+    <Button onPress={onPress}>
+      {title}
+    </Button>
+  );
+}
 ```
 
-### `packages/types/` - Shared TypeScript Types
-```
-packages/types/
-├── auth.ts                  # Authentication types
-├── projects.ts              # Project-related types
-├── clients.ts               # Client-related types
-├── content.ts               # Content types
-├── api.ts                   # API response types
-├── common.ts                # Common types
-├── index.ts                # Public exports
-└── package.json            # Types package dependencies
+2. **Export from packages/ui/index.ts**
+```typescript
+export { NewComponent } from './components/atoms/NewComponent';
 ```
 
-## 🔧 Configuration Files
-
-### Root Configuration
-- `package.json` - Workspace definitions and root scripts
-- `turbo.json` - Turbo monorepo configuration
-- `.env.example` - Environment variables template
-- `.gitignore` - Git ignore patterns
-
-### App-Specific Configuration
-- `next.config.js` - Next.js configuration
-- `tsconfig.json` - TypeScript configuration
-- `tailwind.config.js` - Tailwind CSS configuration (if used)
-- `app.json` - Expo configuration (mobile)
-
-## 📚 Documentation Structure
-
-```
-docs/
-├── project-structure.md     # This file
-├── database-schema.md       # Database structure
-├── api-endpoints.md         # API documentation
-├── component-library.md     # UI component guide
-├── development-workflow.md  # Development processes
-├── deployment-guide.md      # Deployment instructions
-└── content-management.md    # CMS usage guide
+3. **Use in any app**
+```typescript
+import { NewComponent } from '@agency-cms/ui';
 ```
 
-## 🎯 Key Architectural Principles
+### Fixing Styling Issues
 
-1. **Monorepo Structure**: All related code in one repository
-2. **Package Isolation**: Clear separation between apps and shared packages
-3. **Type Safety**: TypeScript throughout the entire codebase
-4. **Component Reusability**: Shared UI components across platforms
-5. **API-First Design**: Headless architecture for flexibility
-6. **Mobile-First**: Responsive design starting from mobile
+**Check Component Variants:**
+```typescript
+// Look for variant props in component definitions
+interface ButtonProps {
+  variant?: 'primary' | 'secondary' | 'outline';
+  size?: 'sm' | 'md' | 'lg';
+}
+```
 
-## 🔍 File Naming Conventions
+**Theme Override:**
+```typescript
+// packages/ui/theme/index.ts
+export const theme = {
+  colors: {
+    primary: '#3B82F6',
+    // Add custom colors here
+  }
+};
+```
 
-- **Components**: PascalCase (e.g., `ProjectCard.tsx`)
-- **Files**: kebab-case (e.g., `project-service.ts`)
-- **Directories**: kebab-case (e.g., `project-management`)
-- **Constants**: UPPER_SNAKE_CASE (e.g., `API_ENDPOINTS`)
-- **Types/Interfaces**: PascalCase (e.g., `ProjectData`)
+**Mobile-Specific Styles:**
+```typescript
+// Use .native.tsx for mobile-only components
+// packages/ui/components/Button.native.tsx
+```
+
+### Debugging Database Issues
+
+**Check Generated Types:**
+```typescript
+// packages/types/database.types.ts
+// Regenerate with: yarn db:generate
+```
+
+**Database Connection:**
+```typescript
+// packages/api/database/client.ts
+import { createClient } from '@supabase/supabase-js';
+
+export const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
+```
+
+**Common Database Errors:**
+- `relation does not exist` → Run `yarn db:push`
+- `permission denied` → Check RLS policies in Supabase
+- `connection failed` → Verify environment variables
+
+## 🐛 Troubleshooting Guide
+
+### Build Errors
+
+**"Cannot resolve module"**
+```bash
+# Clear all caches
+yarn clean
+rm -rf node_modules
+yarn install
+```
+
+**"Type error in workspace"**
+```bash
+# Check TypeScript across all packages
+yarn type-check
+```
+
+**"Turbo build failed"**
+```bash
+# Check turbo cache
+yarn turbo clean
+# Rebuild specific package
+yarn workspace @agency-cms/ui build
+```
+
+### Runtime Errors
+
+**"Supabase client not initialized"**
+- Check `.env.local` has Supabase credentials
+- Verify `NEXT_PUBLIC_` prefix for client-side variables
+
+**"Component not found"**
+- Check component is exported from `packages/ui/index.ts`
+- Verify import path matches export
+
+**"Theme not applied"**
+- Check Tamagui provider is wrapping the app
+- Verify theme import in `_app.tsx`
+
+### Performance Issues
+
+**Large Bundle Size:**
+```typescript
+// Use dynamic imports for heavy components
+const HeavyComponent = dynamic(() => import('./HeavyComponent'), {
+  loading: () => <Skeleton />
+});
+```
+
+**Slow Database Queries:**
+- Check database indexes in Supabase
+- Use React Query for caching
+- Implement pagination for large datasets
+
+## 🎨 Styling Quick Reference
+
+### Design Tokens
+```typescript
+// packages/ui/theme/tokens.ts
+export const tokens = {
+  colors: {
+    primary: '#3B82F6',
+    secondary: '#10B981',
+    // ... more colors
+  },
+  spacing: {
+    xs: 4,
+    sm: 8,
+    md: 16,
+    lg: 24,
+    xl: 32,
+  },
+  borderRadius: {
+    sm: 4,
+    md: 8,
+    lg: 12,
+    full: 9999,
+  }
+};
+```
+
+### Component Styling
+```typescript
+// Use Tamagui props for styling
+<Button
+  backgroundColor="$primary"
+  paddingHorizontal="$md"
+  borderRadius="$lg"
+  onPress={handlePress}
+>
+  Click me
+</Button>
+```
+
+### Responsive Design
+```typescript
+// Use breakpoints for responsive layouts
+<Stack
+  flexDirection="row"
+  $gtMd={{ flexDirection: 'column' }}
+>
+  {/* Content */}
+</Stack>
+```
 
 ## 📱 Platform-Specific Code
 
-- **Web-specific**: `.web.tsx` or `.tsx` in web app
-- **Mobile-specific**: `.native.tsx` or `.tsx` in mobile app
-- **Shared**: `.tsx` in packages/ui
-- **Platform detection**: Use `Platform.OS` or `isWeb` utility
+### Web vs Mobile
+```typescript
+// packages/ui/components/Button.tsx (web)
+// packages/ui/components/Button.native.tsx (mobile)
 
-## 🚀 Development Workflow
+// Use platform-specific imports
+import { Button } from '@agency-cms/ui';
+// Automatically resolves to correct platform
+```
 
-1. **Feature Development**: Create in appropriate app directory
-2. **Shared Components**: Extract to packages/ui when needed
-3. **API Logic**: Implement in packages/api
-4. **Types**: Define in packages/types
-5. **Testing**: Test in respective app directories
-6. **Documentation**: Update relevant docs files
+### Conditional Rendering
+```typescript
+import { Platform } from 'react-native';
 
-This structure ensures maintainability, scalability, and clear separation of concerns while enabling code reuse across platforms.
+{Platform.OS === 'web' ? (
+  <WebSpecificComponent />
+) : (
+  <MobileSpecificComponent />
+)}
+```
+
+## 🚀 Quick Commands
+
+```bash
+# Development
+yarn dev              # Start all dev servers
+yarn dev:web          # Start only web app
+yarn dev:admin        # Start only admin
+
+# Database
+yarn db:start         # Start local Supabase
+yarn db:push          # Push schema changes
+yarn db:generate      # Generate types
+
+# Building
+yarn build            # Build all packages
+yarn build:web        # Build only web
+yarn clean            # Clean all builds
+
+# Testing
+yarn test             # Run all tests
+yarn test:ui          # Test UI components
+yarn test:api         # Test API functions
+```
+
+## 🔍 Debugging Checklist
+
+When something breaks, check in this order:
+
+1. **Environment Variables** - `.env.local` has correct values
+2. **Dependencies** - `yarn install` completed successfully
+3. **Database** - Supabase is running and accessible
+4. **Types** - `yarn db:generate` if database changed
+5. **Build Cache** - `yarn clean` and rebuild
+6. **Console Errors** - Check browser/terminal for error messages
+7. **Network Tab** - API calls are succeeding
+8. **Component Props** - Required props are being passed
+
+## 📚 Related Files
+
+- `docs/database-schema.md` - Database structure and relationships
+- `docs/api-endpoints.md` - API routes and validation
+- `docs/component-library.md` - UI component usage
+- `docs/development-workflow.md` - Development processes

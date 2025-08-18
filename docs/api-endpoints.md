@@ -1,6 +1,30 @@
-# API Endpoints Documentation
+# API Endpoints - Context Engineering Guide
 
-This document provides a complete reference for all API endpoints in the Agency CMS. The API follows RESTful principles and uses Next.js API routes with proper authentication, validation, and error handling.
+This document helps developers quickly understand and debug the API endpoints for the Agency CMS. Use this as a reference when working with AI agents or troubleshooting API issues.
+
+## 🚨 Quick API Debugging
+
+### Common API Issues & Solutions
+
+**"404 Not Found" Error:**
+- Check if the route exists in `apps/web/app/api/`
+- Verify the HTTP method (GET, POST, PUT, DELETE)
+- Check if the file is properly exported
+
+**"401 Unauthorized" Error:**
+- Verify Supabase token in request headers
+- Check if user is authenticated
+- Verify RLS policies in database
+
+**"422 Validation Error":**
+- Check request body against Zod schema
+- Verify required fields are present
+- Check data types and formats
+
+**"500 Internal Server Error":**
+- Check server logs in terminal
+- Verify database connection
+- Check environment variables
 
 ## 🌐 API Overview
 
@@ -8,7 +32,7 @@ This document provides a complete reference for all API endpoints in the Agency 
 - **Authentication**: Bearer token via Supabase Auth
 - **Content Type**: `application/json`
 - **Rate Limiting**: Implemented per user/IP
-- **Versioning**: v1 (future consideration)
+- **Error Format**: Consistent error response structure
 
 ## 🔐 Authentication Endpoints
 
@@ -29,24 +53,28 @@ Create a new user account.
 **Response:**
 ```typescript
 {
-  success: boolean;
-  user: {
-    id: string;
-    email: string;
-    full_name: string;
-    role: 'client';
+  success: true;
+  data: {
+    user: User;
+    profile: Profile;
   };
-  message: string;
 }
 ```
 
-**Error Codes:**
-- `400` - Invalid input data
-- `409` - Email already exists
-- `500` - Server error
+**Common Issues:**
+```typescript
+// Check if user already exists
+const { data: existingUser } = await supabase.auth.getUser();
+
+// Verify email format
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+if (!emailRegex.test(email)) {
+  throw new Error('Invalid email format');
+}
+```
 
 ### POST `/api/auth/signin`
-Authenticate user and return access token.
+Sign in existing user.
 
 **Request Body:**
 ```typescript
@@ -59,95 +87,90 @@ Authenticate user and return access token.
 **Response:**
 ```typescript
 {
-  success: boolean;
-  user: {
-    id: string;
-    email: string;
-    full_name: string;
-    role: string;
-    avatar_url?: string;
+  success: true;
+  data: {
+    user: User;
+    profile: Profile;
+    session: Session;
   };
-  access_token: string;
-  refresh_token: string;
 }
 ```
 
-**Error Codes:**
-- `400` - Invalid credentials
-- `401` - Authentication failed
-- `500` - Server error
+**Debugging:**
+```typescript
+// Check authentication status
+const { data: { session } } = await supabase.auth.getSession();
+
+// Verify user exists
+const { data: user } = await supabase.auth.getUser();
+```
 
 ### POST `/api/auth/signout`
-Sign out user and invalidate tokens.
+Sign out current user.
 
 **Headers:**
-```
-Authorization: Bearer <access_token>
-```
-
-**Response:**
 ```typescript
 {
-  success: boolean;
-  message: string;
-}
-```
-
-### POST `/api/auth/refresh`
-Refresh access token using refresh token.
-
-**Request Body:**
-```typescript
-{
-  refresh_token: string;
+  Authorization: `Bearer ${session.access_token}`
 }
 ```
 
 **Response:**
 ```typescript
 {
-  success: boolean;
-  access_token: string;
-  expires_in: number;
+  success: true;
+  message: 'Signed out successfully';
 }
 ```
 
 ## 👥 User Management Endpoints
 
 ### GET `/api/users/profile`
-Get current user's profile information.
+Get current user profile.
 
 **Headers:**
-```
-Authorization: Bearer <access_token>
+```typescript
+{
+  Authorization: `Bearer ${session.access_token}`
+}
 ```
 
 **Response:**
 ```typescript
 {
-  success: boolean;
-  profile: {
-    id: string;
-    email: string;
-    full_name: string;
-    avatar_url?: string;
-    role: string;
-    company_name?: string;
-    phone?: string;
-    bio?: string;
-    created_at: string;
-    updated_at: string;
-  };
+  success: true;
+  data: Profile;
+}
+```
+
+**Error Handling:**
+```typescript
+// Check if user is authenticated
+if (!user) {
+  return NextResponse.json(
+    { success: false, error: { code: 'UNAUTHORIZED', message: 'User not authenticated' } },
+    { status: 401 }
+  );
+}
+
+// Get profile with error handling
+const { data: profile, error } = await supabase
+  .from('profiles')
+  .select('*')
+  .eq('id', user.id)
+  .single();
+
+if (error) {
+  console.error('Profile fetch error:', error);
+  return NextResponse.json(
+    { success: false, error: { code: 'PROFILE_NOT_FOUND', message: 'Profile not found' } },
+    { status: 404 }
+  );
 }
 ```
 
 ### PUT `/api/users/profile`
-Update current user's profile.
-
-**Headers:**
-```
-Authorization: Bearer <access_token>
-```
+Update user profile.
 
 **Request Body:**
 ```typescript
@@ -160,532 +183,334 @@ Authorization: Bearer <access_token>
 }
 ```
 
-**Response:**
+**Validation:**
 ```typescript
-{
-  success: boolean;
-  profile: Profile;
-  message: string;
-}
+// packages/api/validators/user.ts
+export const updateProfileSchema = z.object({
+  full_name: z.string().min(1).max(100).optional(),
+  company_name: z.string().max(100).optional(),
+  phone: z.string().max(20).optional(),
+  bio: z.string().max(500).optional(),
+  avatar_url: z.string().url().optional(),
+});
 ```
 
-### GET `/api/users/team`
-Get all team members (admin/manager only).
-
-**Headers:**
-```
-Authorization: Bearer <access_token>
-```
-
-**Query Parameters:**
-- `role` - Filter by role
-- `is_active` - Filter by active status
-- `page` - Page number (default: 1)
-- `limit` - Items per page (default: 20)
-
-**Response:**
-```typescript
-{
-  success: boolean;
-  team: Profile[];
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    total_pages: number;
-  };
-}
-```
-
-## 🎯 Project Management Endpoints
+## 📁 Project Management Endpoints
 
 ### GET `/api/projects`
-Get all published projects (public) or user's projects (authenticated).
+Get projects with filtering and pagination.
 
 **Query Parameters:**
-- `category` - Filter by category slug
-- `technology` - Filter by technology
-- `status` - Filter by project status
-- `featured` - Show only featured projects
-- `page` - Page number
-- `limit` - Items per page
-
-**Response:**
 ```typescript
 {
-  success: boolean;
-  projects: {
-    id: string;
-    title: string;
-    slug: string;
-    description: string;
-    excerpt: string;
-    featured_image_url?: string;
-    category: {
-      id: string;
-      name: string;
-      slug: string;
-      color: string;
-    };
-    tags: string[];
-    technologies: string[];
-    status: string;
-    is_featured: boolean;
-    view_count: number;
-    created_at: string;
-  }[];
-  pagination: PaginationInfo;
+  status?: 'draft' | 'in_progress' | 'review' | 'completed' | 'archived';
+  client_id?: string;
+  category_id?: string;
+  is_featured?: boolean;
+  page?: number;
+  limit?: number;
+  search?: string;
 }
 ```
 
-### GET `/api/projects/[slug]`
-Get a specific project by slug.
-
 **Response:**
 ```typescript
 {
-  success: boolean;
-  project: {
-    id: string;
-    title: string;
-    slug: string;
-    description: string;
-    content: any; // JSONB content
-    excerpt: string;
-    featured_image_url?: string;
-    gallery_urls: string[];
-    client: {
-      id: string;
-      company_name: string;
-      logo_url?: string;
+  success: true;
+  data: {
+    projects: Project[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
     };
-    category: ProjectCategory;
-    tags: string[];
-    technologies: string[];
-    project_url?: string;
-    github_url?: string;
-    start_date?: string;
-    end_date?: string;
-    budget_range?: string;
-    team_members: Profile[];
-    is_featured: boolean;
-    view_count: number;
-    seo_title?: string;
-    seo_description?: string;
-    seo_keywords?: string[];
-    created_at: string;
-    updated_at: string;
   };
+}
+```
+
+**Implementation Example:**
+```typescript
+// apps/web/app/api/projects/route.ts
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const status = searchParams.get('status');
+    const clientId = searchParams.get('client_id');
+    const page = parseInt(searchParams.get('page') || '1');
+    const limit = parseInt(searchParams.get('limit') || '10');
+    const search = searchParams.get('search');
+
+    let query = supabase
+      .from('projects')
+      .select(`
+        *,
+        client:clients(company_name, logo_url),
+        category:categories(name, color)
+      `);
+
+    // Apply filters
+    if (status) query = query.eq('status', status);
+    if (clientId) query = query.eq('client_id', clientId);
+    if (search) query = query.ilike('title', `%${search}%`);
+
+    // Apply pagination
+    const offset = (page - 1) * limit;
+    query = query.range(offset, offset + limit - 1);
+
+    const { data: projects, error, count } = await query;
+
+    if (error) throw error;
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        projects,
+        pagination: {
+          page,
+          limit,
+          total: count || 0,
+          totalPages: Math.ceil((count || 0) / limit),
+        },
+      },
+    });
+  } catch (error) {
+    console.error('Projects fetch error:', error);
+    return NextResponse.json(
+      { success: false, error: { code: 'FETCH_ERROR', message: 'Failed to fetch projects' } },
+      { status: 500 }
+    );
+  }
 }
 ```
 
 ### POST `/api/projects`
-Create a new project (admin/manager only).
-
-**Headers:**
-```
-Authorization: Bearer <access_token>
-```
+Create a new project.
 
 **Request Body:**
 ```typescript
 {
   title: string;
   slug: string;
-  description: string;
-  content: any;
-  excerpt?: string;
-  featured_image_url?: string;
-  gallery_urls?: string[];
+  description?: string;
+  content?: any;
   client_id?: string;
+  status: 'draft' | 'in_progress' | 'review' | 'completed' | 'archived';
   category_id?: string;
   tags?: string[];
   technologies?: string[];
-  project_url?: string;
-  github_url?: string;
-  start_date?: string;
-  end_date?: string;
-  budget_range?: string;
-  team_members?: string[];
   is_featured?: boolean;
   seo_title?: string;
   seo_description?: string;
-  seo_keywords?: string[];
 }
 ```
 
-**Response:**
+**Validation & Creation:**
 ```typescript
-{
-  success: boolean;
-  project: Project;
-  message: string;
+// Validate request body
+const validatedData = createProjectSchema.parse(await request.json());
+
+// Check if slug is unique
+const { data: existingProject } = await supabase
+  .from('projects')
+  .select('id')
+  .eq('slug', validatedData.slug)
+  .single();
+
+if (existingProject) {
+  return NextResponse.json(
+    { success: false, error: { code: 'SLUG_EXISTS', message: 'Project slug already exists' } },
+    { status: 409 }
+  );
 }
+
+// Create project
+const { data: project, error } = await supabase
+  .from('projects')
+  .insert([validatedData])
+  .select()
+  .single();
+
+if (error) throw error;
 ```
 
 ### PUT `/api/projects/[id]`
-Update an existing project (admin/manager only).
+Update existing project.
 
-**Headers:**
-```
-Authorization: Bearer <access_token>
-```
-
-**Request Body:** Same as POST, but all fields are optional.
-
-### DELETE `/api/projects/[id]`
-Delete a project (admin only).
-
-**Headers:**
-```
-Authorization: Bearer <access_token>
-```
-
-**Response:**
+**URL Parameters:**
 ```typescript
 {
-  success: boolean;
-  message: string;
+  id: string; // Project UUID
 }
-```
-
-### POST `/api/projects/[id]/publish`
-Publish/unpublish a project (admin/manager only).
-
-**Headers:**
-```
-Authorization: Bearer <access_token>
 ```
 
 **Request Body:**
 ```typescript
 {
-  is_published: boolean;
+  title?: string;
+  description?: string;
+  content?: any;
+  status?: 'draft' | 'in_progress' | 'review' | 'completed' | 'archived';
+  // ... other optional fields
+}
+```
+
+**Authorization Check:**
+```typescript
+// Check if user can edit this project
+const { data: project } = await supabase
+  .from('projects')
+  .select('author_id')
+  .eq('id', projectId)
+  .single();
+
+if (!project) {
+  return NextResponse.json(
+    { success: false, error: { code: 'PROJECT_NOT_FOUND', message: 'Project not found' } },
+    { status: 404 }
+  );
+}
+
+// Check permissions (admin or project owner)
+const { data: { user } } = await supabase.auth.getUser();
+const { data: profile } = await supabase
+  .from('profiles')
+  .select('role')
+  .eq('id', user?.id)
+  .single();
+
+const canEdit = profile?.role === 'admin' || project.author_id === user?.id;
+
+if (!canEdit) {
+  return NextResponse.json(
+    { success: false, error: { code: 'FORBIDDEN', message: 'Insufficient permissions' } },
+    { status: 403 }
+  );
 }
 ```
 
 ## 🏢 Client Management Endpoints
 
 ### GET `/api/clients`
-Get all clients (team members only).
-
-**Headers:**
-```
-Authorization: Bearer <access_token>
-```
+Get clients with filtering.
 
 **Query Parameters:**
-- `status` - Filter by client status
-- `industry` - Filter by industry
-- `page` - Page number
-- `limit` - Items per page
-
-**Response:**
 ```typescript
 {
-  success: boolean;
-  clients: {
-    id: string;
-    company_name: string;
-    industry?: string;
-    website?: string;
-    logo_url?: string;
-    contact_person: string;
-    contact_email: string;
-    status: string;
-    project_count: number;
-    total_revenue: number;
-    last_contact_date?: string;
-    created_at: string;
-  }[];
-  pagination: PaginationInfo;
-}
-```
-
-### GET `/api/clients/[id]`
-Get a specific client by ID.
-
-**Response:**
-```typescript
-{
-  success: boolean;
-  client: {
-    id: string;
-    company_name: string;
-    industry?: string;
-    website?: string;
-    logo_url?: string;
-    contact_person: string;
-    contact_email: string;
-    contact_phone?: string;
-    address?: any;
-    notes?: string;
-    status: string;
-    lead_source?: string;
-    budget_range?: string;
-    project_count: number;
-    total_revenue: number;
-    last_contact_date?: string;
-    projects: Project[];
-    created_at: string;
-    updated_at: string;
-  };
+  is_active?: boolean;
+  industry?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
 }
 ```
 
 ### POST `/api/clients`
-Create a new client (admin/manager only).
+Create new client.
 
 **Request Body:**
 ```typescript
 {
   company_name: string;
-  industry?: string;
+  contact_person?: string;
+  email: string;
+  phone?: string;
   website?: string;
-  logo_url?: string;
-  contact_person: string;
-  contact_email: string;
-  contact_phone?: string;
-  address?: any;
-  notes?: string;
-  lead_source?: string;
-  budget_range?: string;
+  industry?: string;
+  description?: string;
 }
 ```
-
-### PUT `/api/clients/[id]`
-Update an existing client (admin/manager only).
-
-### DELETE `/api/clients/[id]`
-Delete a client (admin only).
 
 ## 📝 Content Management Endpoints
 
-### GET `/api/blog/posts`
-Get all published blog posts.
+### GET `/api/content`
+Get content items by type.
 
 **Query Parameters:**
-- `category` - Filter by category slug
-- `tag` - Filter by tag
-- `author` - Filter by author ID
-- `featured` - Show only featured posts
-- `page` - Page number
-- `limit` - Items per page
-
-**Response:**
 ```typescript
 {
-  success: boolean;
-  posts: {
-    id: string;
-    title: string;
-    slug: string;
-    excerpt: string;
-    featured_image_url?: string;
-    author: {
-      id: string;
-      full_name: string;
-      avatar_url?: string;
-    };
-    category: BlogCategory;
-    tags: string[];
-    read_time: number;
-    view_count: number;
-    published_at: string;
-  }[];
-  pagination: PaginationInfo;
+  content_type: 'blog_post' | 'testimonial' | 'service' | 'case_study';
+  status?: 'draft' | 'review' | 'published' | 'archived';
+  author_id?: string;
+  tags?: string[];
+  page?: number;
+  limit?: number;
 }
 ```
 
-### GET `/api/blog/posts/[slug]`
-Get a specific blog post by slug.
-
-### POST `/api/blog/posts`
-Create a new blog post (admin/manager/designer only).
-
-### PUT `/api/blog/posts/[id]`
-Update an existing blog post.
-
-### DELETE `/api/blog/posts/[id]`
-Delete a blog post (admin only).
-
-## 💬 Testimonials Endpoints
-
-### GET `/api/testimonials`
-Get all approved testimonials.
-
-**Query Parameters:**
-- `featured` - Show only featured testimonials
-- `client_id` - Filter by client
-- `project_id` - Filter by project
-- `rating` - Filter by rating
-
-### POST `/api/testimonials`
-Submit a new testimonial (public).
+### POST `/api/content`
+Create new content item.
 
 **Request Body:**
 ```typescript
 {
-  client_id?: string;
-  project_id?: string;
-  content: string;
-  rating: number;
-  author_name: string;
-  author_title?: string;
-  author_company?: string;
-  author_avatar_url?: string;
+  title: string;
+  slug: string;
+  content_type: 'blog_post' | 'testimonial' | 'service' | 'case_study';
+  content: any;
+  author_id: string;
+  status: 'draft' | 'review' | 'published' | 'archived';
+  tags?: string[];
+  seo_title?: string;
+  seo_description?: string;
 }
 ```
-
-### PUT `/api/testimonials/[id]/approve`
-Approve a testimonial (admin only).
-
-### DELETE `/api/testimonials/[id]`
-Delete a testimonial (admin only).
 
 ## 📊 Analytics Endpoints
 
-### POST `/api/analytics/pageview`
-Track a page view.
+### POST `/api/analytics/page-view`
+Track page view.
 
 **Request Body:**
 ```typescript
 {
-  page_type: string;
+  page_type: 'project' | 'blog' | 'home' | 'contact';
   page_id?: string;
   referrer?: string;
   session_id?: string;
 }
 ```
 
-### GET `/api/analytics/dashboard`
-Get analytics dashboard data (admin/manager only).
-
-**Headers:**
-```
-Authorization: Bearer <access_token>
-```
-
-**Query Parameters:**
-- `period` - Time period (day, week, month, year)
-- `start_date` - Start date
-- `end_date` - End date
-
-**Response:**
+**Implementation:**
 ```typescript
-{
-  success: boolean;
-  data: {
-    total_views: number;
-    unique_visitors: number;
-    top_pages: Array<{
-      page_type: string;
-      page_id?: string;
-      title: string;
-      views: number;
-    }>;
-    top_referrers: Array<{
-      referrer: string;
-      visits: number;
-    }>;
-    page_views_by_date: Array<{
-      date: string;
-      views: number;
-    }>;
-  };
-}
-```
+// Track page view
+const { error } = await supabase
+  .from('page_views')
+  .insert([{
+    page_type,
+    page_id,
+    referrer,
+    session_id,
+    user_id: user?.id || null,
+    visitor_ip: request.headers.get('x-forwarded-for') || 'unknown',
+    user_agent: request.headers.get('user-agent') || 'unknown',
+  }]);
 
-## 📧 Contact & Lead Management
-
-### POST `/api/contact/submit`
-Submit a contact form.
-
-**Request Body:**
-```typescript
-{
-  name: string;
-  email: string;
-  company?: string;
-  phone?: string;
-  message: string;
-  source?: string;
-}
-```
-
-### GET `/api/contact/submissions`
-Get all contact submissions (admin/manager only).
-
-### PUT `/api/contact/submissions/[id]`
-Update submission status.
-
-### DELETE `/api/contact/submissions/[id]`
-Delete a submission (admin only).
-
-## 🗂️ Category Management
-
-### GET `/api/categories/projects`
-Get all project categories.
-
-### GET `/api/categories/blog`
-Get all blog categories.
-
-### POST `/api/categories`
-Create a new category (admin only).
-
-### PUT `/api/categories/[id]`
-Update a category (admin only).
-
-### DELETE `/api/categories/[id]`
-Delete a category (admin only).
-
-## 🔍 Search Endpoints
-
-### GET `/api/search`
-Search across projects, blog posts, and clients.
-
-**Query Parameters:**
-- `q` - Search query
-- `type` - Content type (projects, blog, clients, all)
-- `category` - Filter by category
-- `page` - Page number
-- `limit` - Items per page
-
-**Response:**
-```typescript
-{
-  success: boolean;
-  results: {
-    projects: Project[];
-    blog_posts: BlogPost[];
-    clients: Client[];
-  };
-  total_results: number;
-  pagination: PaginationInfo;
+if (error) {
+  console.error('Page view tracking error:', error);
+  // Don't fail the request for analytics errors
 }
 ```
 
 ## 📁 File Upload Endpoints
 
-### POST `/api/upload/image`
-Upload an image file.
+### POST `/api/upload`
+Upload file to Supabase Storage.
 
-**Headers:**
+**Request Body:**
+```typescript
+FormData with:
+- file: File
+- bucket: string
+- path?: string
+- metadata?: object
 ```
-Authorization: Bearer <access_token>
-Content-Type: multipart/form-data
-```
-
-**Form Data:**
-- `file` - Image file
-- `folder` - Storage folder (avatars, projects, blog, etc.)
-- `alt_text` - Alt text for accessibility
 
 **Response:**
 ```typescript
 {
-  success: boolean;
-  file: {
+  success: true;
+  data: {
     url: string;
     filename: string;
     size: number;
@@ -694,13 +519,169 @@ Content-Type: multipart/form-data
 }
 ```
 
-### DELETE `/api/upload/[filename]`
-Delete an uploaded file (admin only).
+**File Upload Implementation:**
+```typescript
+export async function POST(request: NextRequest) {
+  try {
+    const formData = await request.formData();
+    const file = formData.get('file') as File;
+    const bucket = formData.get('bucket') as string;
+    const path = formData.get('path') as string;
+
+    if (!file || !bucket) {
+      return NextResponse.json(
+        { success: false, error: { code: 'MISSING_FIELDS', message: 'File and bucket are required' } },
+        { status: 400 }
+      );
+    }
+
+    // Validate file type and size
+    const maxSize = 10 * 1024 * 1024; // 10MB
+    if (file.size > maxSize) {
+      return NextResponse.json(
+        { success: false, error: { code: 'FILE_TOO_LARGE', message: 'File size exceeds 10MB limit' } },
+        { status: 400 }
+      );
+    }
+
+    // Upload to Supabase Storage
+    const fileName = `${Date.now()}-${file.name}`;
+    const filePath = path ? `${path}/${fileName}` : fileName;
+
+    const { data, error } = await supabase.storage
+      .from(bucket)
+      .upload(filePath, file);
+
+    if (error) throw error;
+
+    // Get public URL
+    const { data: { publicUrl } } = supabase.storage
+      .from(bucket)
+      .getPublicUrl(filePath);
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        url: publicUrl,
+        filename: fileName,
+        size: file.size,
+        mime_type: file.type,
+      },
+    });
+  } catch (error) {
+    console.error('File upload error:', error);
+    return NextResponse.json(
+      { success: false, error: { code: 'UPLOAD_ERROR', message: 'Failed to upload file' } },
+      { status: 500 }
+    );
+  }
+}
+```
+
+## 🔍 Search Endpoints
+
+### GET `/api/search`
+Global search across projects, content, and clients.
+
+**Query Parameters:**
+```typescript
+{
+  q: string; // Search query
+  type?: 'projects' | 'content' | 'clients' | 'all';
+  page?: number;
+  limit?: number;
+}
+```
+
+**Search Implementation:**
+```typescript
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const query = searchParams.get('q');
+    const type = searchParams.get('type') || 'all';
+    const page = parseInt(searchParams.get('page') || '1');
+    const limit = parseInt(searchParams.get('limit') || '10');
+
+    if (!query) {
+      return NextResponse.json(
+        { success: false, error: { code: 'MISSING_QUERY', message: 'Search query is required' } },
+        { status: 400 }
+      );
+    }
+
+    const results: any[] = [];
+
+    // Search projects
+    if (type === 'all' || type === 'projects') {
+      const { data: projects } = await supabase
+        .from('projects')
+        .select('id, title, slug, description, status')
+        .or(`title.ilike.%${query}%,description.ilike.%${query}%`)
+        .eq('status', 'published')
+        .limit(limit);
+
+      if (projects) {
+        results.push(...projects.map(p => ({ ...p, type: 'project' })));
+      }
+    }
+
+    // Search content
+    if (type === 'all' || type === 'content') {
+      const { data: content } = await supabase
+        .from('content')
+        .select('id, title, slug, content_type, status')
+        .or(`title.ilike.%${query}%`)
+        .eq('status', 'published')
+        .limit(limit);
+
+      if (content) {
+        results.push(...content.map(c => ({ ...c, type: 'content' })));
+      }
+    }
+
+    // Search clients
+    if (type === 'all' || type === 'clients') {
+      const { data: clients } = await supabase
+        .from('clients')
+        .select('id, company_name, industry, description')
+        .or(`company_name.ilike.%${query}%,industry.ilike.%${query}%`)
+        .eq('is_active', true)
+        .limit(limit);
+
+      if (clients) {
+        results.push(...clients.map(c => ({ ...c, type: 'client' })));
+      }
+    }
+
+    // Sort by relevance (simple implementation)
+    const sortedResults = results.sort((a, b) => {
+      const aScore = (a.title || a.company_name || '').toLowerCase().includes(query.toLowerCase()) ? 2 : 1;
+      const bScore = (b.title || b.company_name || '').toLowerCase().includes(query.toLowerCase()) ? 2 : 1;
+      return bScore - aScore;
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        results: sortedResults.slice(0, limit),
+        query,
+        total: sortedResults.length,
+      },
+    });
+  } catch (error) {
+    console.error('Search error:', error);
+    return NextResponse.json(
+      { success: false, error: { code: 'SEARCH_ERROR', message: 'Search failed' } },
+      { status: 500 }
+    );
+  }
+}
+```
 
 ## 🚨 Error Handling
 
-All API endpoints return consistent error responses:
-
+### Standard Error Response Format
 ```typescript
 {
   success: false;
@@ -712,44 +693,97 @@ All API endpoints return consistent error responses:
 }
 ```
 
-**Common Error Codes:**
-- `VALIDATION_ERROR` - Invalid input data
-- `AUTHENTICATION_ERROR` - Invalid or missing token
-- `AUTHORIZATION_ERROR` - Insufficient permissions
-- `NOT_FOUND` - Resource not found
-- `CONFLICT` - Resource already exists
-- `INTERNAL_ERROR` - Server error
-
-## 📚 Rate Limiting
-
-- **Public endpoints**: 100 requests per minute per IP
-- **Authenticated endpoints**: 1000 requests per minute per user
-- **File uploads**: 10 uploads per minute per user
-- **Contact forms**: 5 submissions per minute per IP
-
-## 🔒 Security Considerations
-
-1. **Authentication**: All protected endpoints require valid JWT tokens
-2. **Authorization**: Role-based access control for admin functions
-3. **Input Validation**: Zod schemas for all request data
-4. **SQL Injection**: Parameterized queries via Supabase
-5. **XSS Protection**: Content sanitization for user inputs
-6. **CORS**: Configured for specific domains
-7. **Rate Limiting**: Prevents abuse and DDoS attacks
-
-## 🧪 Testing Endpoints
-
-### GET `/api/health`
-Health check endpoint.
-
-**Response:**
+### Common Error Codes
 ```typescript
-{
-  status: 'healthy';
-  timestamp: string;
-  version: string;
-  environment: string;
+const ERROR_CODES = {
+  UNAUTHORIZED: 'User not authenticated',
+  FORBIDDEN: 'Insufficient permissions',
+  NOT_FOUND: 'Resource not found',
+  VALIDATION_ERROR: 'Invalid request data',
+  DUPLICATE_ENTRY: 'Resource already exists',
+  DATABASE_ERROR: 'Database operation failed',
+  UPLOAD_ERROR: 'File upload failed',
+  RATE_LIMITED: 'Too many requests',
+} as const;
+```
+
+### Error Handler Utility
+```typescript
+// packages/api/utils/error-handler.ts
+export function handleApiError(error: any, context: string) {
+  console.error(`${context} error:`, error);
+
+  if (error.code === 'PGRST116') {
+    return {
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Resource not found' },
+    };
+  }
+
+  if (error.code === '23505') {
+    return {
+      success: false,
+      error: { code: 'DUPLICATE_ENTRY', message: 'Resource already exists' },
+    };
+  }
+
+  return {
+    success: false,
+    error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+  };
 }
 ```
 
-This API structure provides a comprehensive foundation for managing all aspects of the agency CMS while maintaining security, performance, and scalability.
+## 🔒 Security & Rate Limiting
+
+### Rate Limiting Implementation
+```typescript
+// packages/api/utils/rate-limiter.ts
+import { NextRequest, NextResponse } from 'next/server';
+
+const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
+
+export function rateLimit(request: NextRequest, limit: number = 100, windowMs: number = 60000) {
+  const ip = request.headers.get('x-forwarded-for') || 'unknown';
+  const now = Date.now();
+  const windowStart = now - windowMs;
+
+  const userRateLimit = rateLimitMap.get(ip);
+  
+  if (!userRateLimit || userRateLimit.resetTime < now) {
+    rateLimitMap.set(ip, { count: 1, resetTime: now + windowMs });
+    return null;
+  }
+
+  if (userRateLimit.count >= limit) {
+    return NextResponse.json(
+      { success: false, error: { code: 'RATE_LIMITED', message: 'Too many requests' } },
+      { status: 429 }
+    );
+  }
+
+  userRateLimit.count++;
+  return null;
+}
+```
+
+### CORS Configuration
+```typescript
+// apps/web/app/api/[...route]/route.ts
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 200,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    },
+  });
+}
+```
+
+## 📚 Related Files
+
+- `docs/project-structure.md` - Project organization and file locations
+- `docs/database-schema.md` - Database structure and relationships
+- `docs/development-workflow.md` - Development processes and commands

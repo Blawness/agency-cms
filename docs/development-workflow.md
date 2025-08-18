@@ -1,6 +1,47 @@
-# Development Workflow Documentation
+# Development Workflow - Context Engineering Guide
 
-This document outlines the complete development workflow for the Agency CMS project, including setup, coding standards, testing, deployment, and collaboration processes.
+This document helps developers quickly understand and debug the development workflow for the Agency CMS. Use this as a reference when working with AI agents or troubleshooting development issues.
+
+## 🚨 Quick Development Debugging
+
+### Common Development Issues & Solutions
+
+**"Build failed" Error:**
+```bash
+# Clear all caches and rebuild
+yarn clean
+yarn install
+yarn build
+```
+
+**"Type error in workspace" Error:**
+```bash
+# Check TypeScript across all packages
+yarn type-check
+
+# Regenerate database types if needed
+yarn db:generate
+```
+
+**"Cannot resolve module" Error:**
+```bash
+# Check workspace dependencies
+yarn workspace @agency-cms/ui install
+yarn workspace @agency-cms/api install
+
+# Clear node_modules and reinstall
+rm -rf node_modules
+yarn install
+```
+
+**"Turbo build failed" Error:**
+```bash
+# Check turbo cache
+yarn turbo clean
+
+# Rebuild specific package
+yarn workspace @agency-cms/ui build
+```
 
 ## 🚀 Project Setup
 
@@ -9,7 +50,6 @@ This document outlines the complete development workflow for the Agency CMS proj
 - **Yarn**: Version 1.22+ (for package management)
 - **Git**: Latest version
 - **Supabase CLI**: For database management
-- **Docker**: For local development (optional)
 
 ### Initial Setup
 ```bash
@@ -25,25 +65,28 @@ cp .env.example .env.local
 # Edit .env.local with your Supabase credentials
 
 # 4. Set up Supabase
-supabase start
+yarn db:start
 
 # 5. Run database migrations
-supabase db push
+yarn db:push
 
-# 6. Start development servers
+# 6. Generate TypeScript types
+yarn db:generate
+
+# 7. Start development servers
 yarn dev
 ```
 
 ### Environment Configuration
 ```bash
 # .env.local
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 SUPABASE_JWT_SECRET=your_jwt_secret
 
 # Database
-DATABASE_URL=your_database_url
+DATABASE_URL=postgresql://postgres:[password]@db.[project-ref].supabase.co:5432/postgres
 
 # Authentication
 NEXTAUTH_SECRET=your_nextauth_secret
@@ -52,46 +95,133 @@ NEXTAUTH_URL=http://localhost:3000
 # File Storage
 UPLOADTHING_SECRET=your_uploadthing_secret
 UPLOADTHING_APP_ID=your_uploadthing_app_id
-
-# Analytics
-GOOGLE_ANALYTICS_ID=your_ga_id
 ```
 
-## 🏗️ Project Structure
+## 🏗️ Monorepo Organization
 
-### Monorepo Organization
-```
-agency-cms/
-├── apps/                    # Applications
-│   ├── web/                # Main web app
-│   ├── admin/              # Admin dashboard
-│   └── mobile/             # Mobile app (future)
-├── packages/                # Shared packages
-│   ├── ui/                 # UI components
-│   ├── api/                # API layer
-│   ├── utils/              # Utilities
-│   └── types/              # TypeScript types
-├── docs/                   # Documentation
-├── turbo/                  # Turbo configuration
-└── scripts/                # Build and deployment scripts
-```
-
-### Package Dependencies
+### Workspace Structure
 ```json
-// Root package.json
+// package.json
 {
   "workspaces": [
     "apps/*",
     "packages/*"
-  ],
-  "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
-    "test": "turbo run test",
-    "lint": "turbo run lint",
-    "type-check": "turbo run type-check"
+  ]
+}
+```
+
+### Package Dependencies
+```json
+// packages/ui/package.json
+{
+  "name": "@agency-cms/ui",
+  "dependencies": {
+    "@agency-cms/types": "workspace:*",
+    "@agency-cms/utils": "workspace:*"
   }
 }
+
+// packages/api/package.json
+{
+  "name": "@agency-cms/api",
+  "dependencies": {
+    "@agency-cms/types": "workspace:*",
+    "@agency-cms/utils": "workspace:*"
+  }
+}
+```
+
+### Turbo Configuration
+```json
+// turbo.json
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["**/.env.*local"],
+  "pipeline": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {
+      "dependsOn": ["^lint"]
+    },
+    "type-check": {
+      "dependsOn": ["^type-check"]
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"]
+    },
+    "clean": {
+      "cache": false
+    }
+  }
+}
+```
+
+## 🔧 Development Commands
+
+### Core Commands
+```bash
+# Development
+yarn dev              # Start all dev servers
+yarn dev:web          # Start only web app
+yarn dev:admin        # Start only admin
+
+# Building
+yarn build            # Build all packages
+yarn build:web        # Build only web
+yarn build:admin      # Build only admin
+yarn clean            # Clean all builds
+
+# Testing
+yarn test             # Run all tests
+yarn test:ui          # Test UI components
+yarn test:api         # Test API functions
+yarn test:coverage    # Run tests with coverage
+
+# Code Quality
+yarn lint             # Lint all packages
+yarn lint:fix         # Fix linting issues
+yarn type-check       # Check TypeScript types
+yarn format           # Format code with Prettier
+yarn format:check     # Check code formatting
+```
+
+### Database Commands
+```bash
+# Supabase Management
+yarn db:start         # Start local Supabase
+yarn db:stop          # Stop local Supabase
+yarn db:status        # Check Supabase status
+yarn db:reset         # Reset database (⚠️ destroys all data)
+
+# Database Operations
+yarn db:push          # Push schema changes
+yarn db:pull          # Pull schema from remote
+yarn db:diff          # Show schema differences
+yarn db:generate      # Generate TypeScript types
+yarn db:migrate       # Run database migrations
+```
+
+### Workspace Commands
+```bash
+# Install dependencies in specific workspace
+yarn workspace @agency-cms/ui install
+yarn workspace @agency-cms/api install
+
+# Run command in specific workspace
+yarn workspace @agency-cms/ui build
+yarn workspace @agency-cms/ui test
+yarn workspace @agency-cms/ui lint
+
+# Add dependency to specific workspace
+yarn workspace @agency-cms/ui add react-query
+yarn workspace @agency-cms/ui add -D @types/react
 ```
 
 ## 📝 Coding Standards
@@ -109,136 +239,99 @@ interface ProjectData {
 // 2. Prefer literal types over enums
 type ProjectStatus = 'draft' | 'in_progress' | 'completed';
 
-// 3. Use descriptive variable names
-const isProjectLoading = true;
-const hasProjectError = false;
-const projectCount = projects.length;
+// 3. Use descriptive names with auxiliary verbs
+const isLoading = true;
+const hasError = false;
+const canEdit = true;
 
-// 4. Implement proper error handling
-function createProject(data: CreateProjectData): Promise<Project> {
-  try {
-    // Implementation
-  } catch (error) {
-    logger.error('Failed to create project', { error, data });
-    throw new ProjectCreationError('Failed to create project', { cause: error });
-  }
-}
+// 4. Avoid any, use proper typing
+// ❌ Bad
+const data: any = response.data;
+
+// ✅ Good
+const data: ProjectData = response.data;
 ```
 
-### React Component Standards
+### React Component Guidelines
 ```typescript
 // 1. Use functional components with TypeScript
-interface ProjectCardProps {
-  project: Project;
-  onEdit?: (project: Project) => void;
-  onDelete?: (project: Project) => void;
+interface ButtonProps {
+  variant?: 'primary' | 'secondary';
+  children: React.ReactNode;
+  onPress?: () => void;
 }
 
-export function ProjectCard({ project, onEdit, onDelete }: ProjectCardProps) {
-  // Implementation
+export function Button({ variant = 'primary', children, onPress }: ButtonProps) {
+  return (
+    <Pressable onPress={onPress}>
+      <Text>{children}</Text>
+    </Pressable>
+  );
 }
 
-// 2. Use custom hooks for logic
-function useProject(projectId: string) {
-  const [project, setProject] = useState<Project | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+// 2. Use early returns for error conditions
+function ProjectCard({ project }: { project: ProjectData }) {
+  if (!project) {
+    return <Text>No project data</Text>;
+  }
 
-  useEffect(() => {
-    // Fetch project logic
-  }, [projectId]);
+  if (project.status === 'archived') {
+    return <Text>Project archived</Text>;
+  }
 
-  return { project, isLoading, error };
+  return (
+    <Stack>
+      <Text>{project.title}</Text>
+    </Stack>
+  );
 }
 
-// 3. Implement proper error boundaries
-class ProjectErrorBoundary extends Component<Props, State> {
-  // Error boundary implementation
+// 3. Use custom hooks for logic
+function useProjects() {
+  const [projects, setProjects] = useState<ProjectData[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchProjects = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const data = await api.getProjects();
+      setProjects(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  return { projects, isLoading, error, fetchProjects };
 }
 ```
 
 ### File Naming Conventions
-```
-// Components
-ProjectCard.tsx              # PascalCase for components
-project-service.ts           # kebab-case for utilities
-useProject.ts               # camelCase for hooks
-
-// Directories
-project-management/          # kebab-case for directories
-components/                  # lowercase for standard directories
-__tests__/                  # double underscore for test directories
-```
-
-## 🔄 Development Workflow
-
-### Feature Development Process
 ```bash
-# 1. Create feature branch
-git checkout -b feature/project-management
+# Components: PascalCase
+ProjectCard.tsx
+UserProfile.tsx
+NavigationMenu.tsx
 
-# 2. Make changes and commit
-git add .
-git commit -m "feat: add project creation form
+# Files: kebab-case
+project-service.ts
+user-utils.ts
+api-client.ts
 
-- Implement project creation form with validation
-- Add project service integration
-- Include error handling and loading states"
+# Directories: kebab-case
+project-management/
+user-authentication/
+content-editor/
 
-# 3. Push and create PR
-git push origin feature/project-management
-# Create Pull Request on GitHub
-
-# 4. Code review and merge
-# After approval, merge to main branch
-```
-
-### Commit Message Convention
-```
-# Format: type(scope): description
-# Types: feat, fix, docs, style, refactor, test, chore
-
-feat(projects): add project creation form
-fix(auth): resolve authentication token refresh issue
-docs(api): update API endpoint documentation
-style(ui): improve button component styling
-refactor(utils): extract common validation logic
-test(components): add unit tests for ProjectCard
-chore(deps): update dependencies to latest versions
-```
-
-### Branch Naming Convention
-```
-# Feature branches
-feature/user-authentication
-feature/project-management
-feature/client-portal
-
-# Bug fix branches
-fix/auth-token-expiry
-fix/project-image-upload
-
-# Hotfix branches
-hotfix/security-vulnerability
-hotfix/critical-bug
-
-# Release branches
-release/v1.0.0
-release/v1.1.0
+# Constants: UPPER_SNAKE_CASE
+API_ENDPOINTS.ts
+DEFAULT_VALUES.ts
+ERROR_MESSAGES.ts
 ```
 
 ## 🧪 Testing Strategy
-
-### Testing Pyramid
-```
-        E2E Tests (Few)
-           /    \
-          /      \
-    Integration Tests
-         /    \
-        /      \
-   Unit Tests (Many)
-```
 
 ### Unit Testing
 ```typescript
@@ -257,7 +350,7 @@ describe('Button Component', () => {
     const { getByText } = render(
       <Button onPress={mockOnPress}>Click me</Button>
     );
-    
+
     fireEvent.click(getByText('Click me'));
     expect(mockOnPress).toHaveBeenCalledTimes(1);
   });
@@ -266,7 +359,7 @@ describe('Button Component', () => {
     const { getByText } = render(
       <Button loading>Loading...</Button>
     );
-    
+
     expect(getByText('Loading...')).toBeDisabled();
   });
 });
@@ -274,40 +367,35 @@ describe('Button Component', () => {
 
 ### Integration Testing
 ```typescript
-// apps/web/__tests__/api/projects.test.ts
-import { createMocks } from 'node-mocks-http';
-import { GET, POST } from '../../../app/api/projects/route';
+// packages/api/__tests__/project-service.test.ts
+import { ProjectService } from '../services/project-service';
+import { supabase } from '../database/client';
 
-describe('/api/projects', () => {
-  it('GET returns list of projects', async () => {
-    const { req, res } = createMocks({
-      method: 'GET',
-    });
+jest.mock('../database/client');
 
-    await GET(req, res);
-
-    expect(res._getStatusCode()).toBe(200);
-    const data = JSON.parse(res._getData());
-    expect(data.success).toBe(true);
-    expect(Array.isArray(data.projects)).toBe(true);
+describe('ProjectService', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
   });
 
-  it('POST creates new project with valid data', async () => {
-    const { req, res } = createMocks({
-      method: 'POST',
-      body: {
-        title: 'Test Project',
-        description: 'Test Description',
-        slug: 'test-project',
-      },
+  it('creates a new project', async () => {
+    const mockProject = {
+      title: 'Test Project',
+      description: 'Test Description',
+      status: 'draft' as const,
+    };
+
+    const mockResponse = { data: { id: '1', ...mockProject }, error: null };
+    (supabase.from as jest.Mock).mockReturnValue({
+      insert: jest.fn().mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          single: jest.fn().mockResolvedValue(mockResponse),
+        }),
+      }),
     });
 
-    await POST(req, res);
-
-    expect(res._getStatusCode()).toBe(201);
-    const data = JSON.parse(res._getData());
-    expect(data.success).toBe(true);
-    expect(data.project.title).toBe('Test Project');
+    const result = await ProjectService.create(mockProject);
+    expect(result).toEqual(mockResponse.data);
   });
 });
 ```
@@ -320,24 +408,24 @@ import { test, expect } from '@playwright/test';
 test('user can create a new project', async ({ page }) => {
   // Navigate to project creation page
   await page.goto('/admin/projects/new');
-  
-  // Fill out the form
-  await page.fill('[data-testid="project-title"]', 'New Test Project');
-  await page.fill('[data-testid="project-description"]', 'Project description');
-  await page.selectOption('[data-testid="project-category"]', 'web-design');
-  
-  // Submit the form
+
+  // Fill in project details
+  await page.fill('[data-testid="project-title"]', 'Test Project');
+  await page.fill('[data-testid="project-description"]', 'Test Description');
+  await page.selectOption('[data-testid="project-status"]', 'draft');
+
+  // Submit form
   await page.click('[data-testid="submit-button"]');
-  
-  // Verify success
+
+  // Verify success message
   await expect(page.locator('[data-testid="success-message"]')).toBeVisible();
-  await expect(page).toHaveURL(/\/admin\/projects\/\d+/);
+  await expect(page.locator('text=Project created successfully')).toBeVisible();
 });
 ```
 
-## 🔍 Code Quality
+## 🔍 Code Quality Tools
 
-### Linting and Formatting
+### ESLint Configuration
 ```json
 // .eslintrc.js
 module.exports = {
@@ -346,67 +434,96 @@ module.exports = {
     '@typescript-eslint/recommended',
     'prettier',
   ],
+  plugins: ['@typescript-eslint', 'prettier'],
   rules: {
     '@typescript-eslint/no-unused-vars': 'error',
-    '@typescript-eslint/explicit-function-return-type': 'warn',
+    '@typescript-eslint/no-explicit-any': 'warn',
     'prefer-const': 'error',
     'no-var': 'error',
   },
+  overrides: [
+    {
+      files: ['**/*.test.ts', '**/*.test.tsx'],
+      env: {
+        jest: true,
+      },
+    },
+  ],
 };
+```
 
+### Prettier Configuration
+```json
 // .prettierrc
 {
   "semi": true,
   "trailingComma": "es5",
   "singleQuote": true,
   "printWidth": 80,
-  "tabWidth": 2
+  "tabWidth": 2,
+  "useTabs": false
 }
 ```
 
-### Pre-commit Hooks
+### TypeScript Configuration
 ```json
-// package.json
+// tsconfig.json
 {
-  "husky": {
-    "hooks": {
-      "pre-commit": "lint-staged",
-      "commit-msg": "commitlint -E HUSKY_GIT_PARAMS"
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": ["dom", "dom.iterable", "es6"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@agency-cms/ui": ["./packages/ui"],
+      "@agency-cms/api": ["./packages/api"],
+      "@agency-cms/types": ["./packages/types"],
+      "@agency-cms/utils": ["./packages/utils"]
     }
   },
-  "lint-staged": {
-    "*.{ts,tsx}": [
-      "eslint --fix",
-      "prettier --write",
-      "git add"
-    ]
-  }
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
 }
-```
-
-### Type Checking
-```bash
-# Run type checking
-yarn type-check
-
-# Type check specific packages
-yarn workspace @agency-cms/ui type-check
-yarn workspace @agency-cms/api type-check
 ```
 
 ## 🚀 Build and Deployment
 
 ### Build Process
 ```bash
-# Development build
-yarn dev
+# 1. Install dependencies
+yarn install
 
-# Production build
+# 2. Run tests
+yarn test
+
+# 3. Type checking
+yarn type-check
+
+# 4. Linting
+yarn lint
+
+# 5. Build all packages
 yarn build
 
-# Build specific apps
+# 6. Build specific app
 yarn workspace @agency-cms/web build
-yarn workspace @agency-cms/admin build
 ```
 
 ### Environment-Specific Builds
@@ -421,45 +538,79 @@ NODE_ENV=staging yarn build
 NODE_ENV=production yarn build
 ```
 
-### Deployment Pipeline
-```yaml
-# .github/workflows/deploy.yml
-name: Deploy to Production
+### Build Optimization
+```typescript
+// next.config.js
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  experimental: {
+    turbo: {
+      rules: {
+        '*.svg': {
+          loaders: ['@svgr/webpack'],
+          as: '*.js',
+        },
+      },
+    },
+  },
+  images: {
+    domains: ['your-supabase-project.supabase.co'],
+  },
+  webpack: (config) => {
+    config.resolve.fallback = {
+      ...config.resolve.fallback,
+      fs: false,
+    };
+    return config;
+  },
+};
 
-on:
-  push:
-    branches: [main]
+module.exports = nextConfig;
+```
 
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '18'
-          cache: 'yarn'
-      
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
-      
-      - name: Run tests
-        run: yarn test
-      
-      - name: Build application
-        run: yarn build
-        env:
-          NODE_ENV: production
-      
-      - name: Deploy to Vercel
-        uses: amondnet/vercel-action@v20
-        with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.ORG_ID }}
-          vercel-project-id: ${{ secrets.PROJECT_ID }}
-          vercel-args: '--prod'
+## 🔒 Security Practices
+
+### Environment Variables
+```bash
+# Never commit sensitive data
+.env.local          # ✅ Local development
+.env.example        # ✅ Template file
+.env.production     # ❌ Don't commit
+.env.staging        # ❌ Don't commit
+```
+
+### Dependency Security
+```bash
+# Check for vulnerabilities
+yarn audit
+
+# Update dependencies
+yarn upgrade-interactive
+
+# Check outdated packages
+yarn outdated
+```
+
+### Code Security
+```typescript
+// 1. Validate all inputs
+import { z } from 'zod';
+
+const userSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+});
+
+// 2. Sanitize user inputs
+import DOMPurify from 'dompurify';
+
+const sanitizedContent = DOMPurify.sanitize(userInput);
+
+// 3. Use parameterized queries (Supabase handles this)
+const { data } = await supabase
+  .from('users')
+  .select('*')
+  .eq('email', email); // ✅ Safe
 ```
 
 ## 📊 Performance Monitoring
@@ -467,151 +618,174 @@ jobs:
 ### Bundle Analysis
 ```bash
 # Analyze bundle size
-yarn workspace @agency-cms/web build:analyze
+yarn build:analyze
 
-# Generate bundle report
-ANALYZE=true yarn build
+# Check bundle size
+yarn build:size
 ```
 
 ### Performance Metrics
 ```typescript
-// apps/web/lib/performance.ts
-export function trackPageLoad() {
-  if (typeof window !== 'undefined') {
-    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
-    
-    // Track Core Web Vitals
-    const observer = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        if (entry.name === 'LCP') {
-          analytics.track('LCP', { value: entry.startTime });
-        }
-      }
-    });
-    
-    observer.observe({ entryTypes: ['largest-contentful-paint'] });
-  }
+// Monitor component performance
+import { Profiler } from 'react';
+
+function onRenderCallback(
+  id: string,
+  phase: string,
+  actualDuration: number
+) {
+  console.log(`Component ${id} took ${actualDuration}ms to render`);
 }
+
+<Profiler id="ProjectList" onRender={onRenderCallback}>
+  <ProjectList projects={projects} />
+</Profiler>
 ```
 
-## 🔒 Security Practices
-
-### Code Security
+### Memory Leaks
 ```typescript
-// 1. Input validation with Zod
-const createProjectSchema = z.object({
-  title: z.string().min(1).max(200),
-  description: z.string().max(1000),
-  slug: z.string().regex(/^[a-z0-9-]+$/),
-});
+// Clean up subscriptions
+useEffect(() => {
+  const subscription = supabase
+    .channel('projects')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, handleChange)
+    .subscribe();
 
-// 2. SQL injection prevention
-const { data, error } = await supabase
-  .from('projects')
-  .select('*')
-  .eq('id', projectId); // Parameterized query
-
-// 3. XSS protection
-import DOMPurify from 'dompurify';
-const sanitizedContent = DOMPurify.sanitize(userContent);
+  return () => {
+    subscription.unsubscribe();
+  };
+}, []);
 ```
 
-### Environment Security
+## 🔄 Git Workflow
+
+### Branch Naming
 ```bash
-# Never commit sensitive data
-.env.local          # Local environment (gitignored)
-.env.example        # Template file (committed)
-.env.production     # Production environment (secure deployment)
+# Feature branches
+feature/user-authentication
+feature/project-management
+feature/admin-dashboard
+
+# Bug fixes
+fix/login-validation
+fix/project-creation
+fix/mobile-layout
+
+# Hotfixes
+hotfix/security-patch
+hotfix/critical-bug
 ```
 
-## 🤝 Collaboration
-
-### Code Review Process
-1. **Create Pull Request** with clear description
-2. **Request Review** from team members
-3. **Address Feedback** and make changes
-4. **Approve and Merge** after approval
-5. **Delete Feature Branch** after merge
-
-### Review Checklist
-- [ ] Code follows project standards
-- [ ] Tests are included and passing
-- [ ] Documentation is updated
-- [ ] No console.log or debug code
-- [ ] Error handling is implemented
-- [ ] Performance considerations addressed
-- [ ] Security best practices followed
-
-### Team Communication
-- **Daily Standups**: Quick status updates
-- **Weekly Reviews**: Code quality and architecture discussions
-- **Sprint Planning**: Feature prioritization and estimation
-- **Retrospectives**: Process improvement discussions
-
-## 📚 Documentation
-
-### Code Documentation
-```typescript
-/**
- * Creates a new project in the system
- * @param data - Project creation data
- * @param userId - ID of the user creating the project
- * @returns Promise resolving to the created project
- * @throws {ValidationError} When data is invalid
- * @throws {AuthenticationError} When user is not authenticated
- */
-export async function createProject(
-  data: CreateProjectData,
-  userId: string
-): Promise<Project> {
-  // Implementation
-}
-```
-
-### API Documentation
-- Use OpenAPI/Swagger for API documentation
-- Include request/response examples
-- Document error codes and messages
-- Provide authentication requirements
-
-### Component Documentation
-- Use Storybook for component documentation
-- Include usage examples and props
-- Document accessibility features
-- Provide design guidelines
-
-## 🚨 Troubleshooting
-
-### Common Issues
+### Commit Messages
 ```bash
-# Dependency issues
+# Format: type(scope): description
+feat(auth): add user authentication with Supabase
+fix(ui): resolve button styling issues on mobile
+docs(api): update endpoint documentation
+refactor(components): extract reusable button component
+test(ui): add unit tests for Button component
+```
+
+### Pull Request Process
+```bash
+# 1. Create feature branch
+git checkout -b feature/new-feature
+
+# 2. Make changes and commit
+git add .
+git commit -m "feat(scope): add new feature"
+
+# 3. Push and create PR
+git push origin feature/new-feature
+
+# 4. Request review and merge
+```
+
+## 🐛 Troubleshooting Guide
+
+### Common Build Issues
+
+**"Module not found" Error:**
+```bash
+# Check if package is installed
+yarn list @agency-cms/ui
+
+# Reinstall dependencies
 yarn install --force
-yarn cache clean
 
-# Build errors
-yarn clean
-yarn install
-yarn build
+# Check workspace configuration
+yarn workspaces info
+```
 
-# Database connection issues
-supabase status
-supabase db reset
-
-# Type errors
+**"Type error" in workspace:**
+```bash
+# Check TypeScript configuration
 yarn type-check
-yarn workspace @agency-cms/types build
+
+# Regenerate types
+yarn db:generate
+
+# Check tsconfig paths
+cat tsconfig.json | grep paths
 ```
 
-### Debug Tools
+**"Turbo build failed":**
+```bash
+# Clear turbo cache
+yarn turbo clean
+
+# Check turbo configuration
+cat turbo.json
+
+# Rebuild specific package
+yarn workspace @agency-cms/ui build
+```
+
+### Runtime Issues
+
+**"Component not found":**
 ```typescript
-// Development debugging
-if (process.env.NODE_ENV === 'development') {
-  console.log('Debug info:', { data, state });
-}
+// Check export in packages/ui/index.ts
+export { Button } from './components/atoms/Button';
+export { Input } from './components/atoms/Input';
 
-// Error tracking
-import * as Sentry from '@sentry/nextjs';
-Sentry.captureException(error);
+// Check import path
+import { Button } from '@agency-cms/ui'; // ✅ Correct
+import { Button } from '../../packages/ui'; // ❌ Wrong
 ```
 
-This development workflow ensures consistent code quality, efficient collaboration, and reliable deployment processes throughout the project lifecycle.
+**"Theme not applied":**
+```typescript
+// Check theme provider in _app.tsx
+import { TamaguiProvider } from '@tamagui/core';
+import { config } from '@agency-cms/ui/theme';
+
+export default function App({ Component, pageProps }) {
+  return (
+    <TamaguiProvider config={config}>
+      <Component {...pageProps} />
+    </TamaguiProvider>
+  );
+}
+```
+
+**"Database connection failed":**
+```bash
+# Check Supabase status
+yarn db:status
+
+# Check environment variables
+echo $NEXT_PUBLIC_SUPABASE_URL
+echo $NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+# Restart Supabase
+yarn db:stop
+yarn db:start
+```
+
+## 📚 Related Files
+
+- `docs/project-structure.md` - Project organization and file locations
+- `docs/database-schema.md` - Database structure and relationships
+- `docs/api-endpoints.md` - API routes and validation
+- `docs/component-library.md` - UI component usage

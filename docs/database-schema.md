@@ -1,6 +1,41 @@
-# Database Schema Documentation
+# Database Schema - Context Engineering Guide
 
-This document outlines the complete database structure for the Agency CMS, including tables, relationships, and data models. The database is built on Supabase (PostgreSQL) with proper indexing and security policies.
+This document helps developers quickly understand the database structure for debugging, querying, and development tasks. Use this as a reference when working with AI agents or troubleshooting database issues.
+
+## 🚨 Quick Database Debugging
+
+### Common Database Issues & Solutions
+
+**"Table doesn't exist" Error:**
+```bash
+# Run database migrations
+yarn db:push
+
+# Check if Supabase is running
+yarn db:status
+```
+
+**"Permission denied" Error:**
+- Check Row Level Security (RLS) policies in Supabase dashboard
+- Verify user has correct role in `profiles` table
+- Check if RLS is enabled on the table
+
+**"Connection failed" Error:**
+```bash
+# Check environment variables
+echo $NEXT_PUBLIC_SUPABASE_URL
+echo $NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+# Restart Supabase
+yarn db:stop
+yarn db:start
+```
+
+**"Type mismatch" Error:**
+```bash
+# Regenerate TypeScript types after schema changes
+yarn db:generate
+```
 
 ## 🗄️ Database Overview
 
@@ -8,9 +43,9 @@ This document outlines the complete database structure for the Agency CMS, inclu
 - **Authentication**: Supabase Auth with Row Level Security (RLS)
 - **Storage**: Supabase Storage for file uploads
 - **Real-time**: Supabase real-time subscriptions
-- **Backup**: Automated daily backups
+- **Local Development**: `supabase start` for local database
 
-## 📊 Core Tables
+## 📊 Core Tables Reference
 
 ### 1. Authentication & Users
 
@@ -18,10 +53,12 @@ This document outlines the complete database structure for the Agency CMS, inclu
 ```sql
 -- Managed by Supabase Auth
 -- Contains: id, email, encrypted_password, email_confirmed_at, etc.
+-- Access via: supabase.auth.getUser()
 ```
 
 #### `public.profiles`
 ```sql
+-- User profile information
 CREATE TABLE public.profiles (
   id UUID REFERENCES auth.users(id) ON DELETE CASCADE PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
@@ -35,12 +72,28 @@ CREATE TABLE public.profiles (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
-
--- Enum for user roles
-CREATE TYPE user_role AS ENUM ('admin', 'manager', 'designer', 'developer', 'client');
 ```
 
-### 2. Projects & Portfolio
+**User Roles:**
+```typescript
+type UserRole = 'admin' | 'manager' | 'designer' | 'developer' | 'client';
+```
+
+**Quick User Queries:**
+```typescript
+// Get current user profile
+const { data: { user } } = await supabase.auth.getUser();
+const { data: profile } = await supabase
+  .from('profiles')
+  .select('*')
+  .eq('id', user?.id)
+  .single();
+
+// Check user role
+const isAdmin = profile?.role === 'admin';
+```
+
+### 2. Projects Table
 
 #### `public.projects`
 ```sql
@@ -49,331 +102,331 @@ CREATE TABLE public.projects (
   title TEXT NOT NULL,
   slug TEXT UNIQUE NOT NULL,
   description TEXT,
-  content JSONB, -- Rich content from editor
-  excerpt TEXT,
-  featured_image_url TEXT,
-  gallery_urls TEXT[],
-  client_id UUID REFERENCES public.profiles(id),
+  content JSONB, -- Rich text content from editor
+  client_id UUID REFERENCES public.clients(id),
   status project_status NOT NULL DEFAULT 'draft',
-  category_id UUID REFERENCES public.project_categories(id),
+  category_id UUID REFERENCES public.categories(id),
   tags TEXT[],
   technologies TEXT[],
-  project_url TEXT,
-  github_url TEXT,
-  start_date DATE,
-  end_date DATE,
-  budget_range budget_range,
-  team_members UUID[],
+  featured_image_url TEXT,
+  gallery_urls TEXT[],
   is_featured BOOLEAN DEFAULT false,
-  is_published BOOLEAN DEFAULT false,
-  published_at TIMESTAMP WITH TIME ZONE,
   seo_title TEXT,
   seo_description TEXT,
-  seo_keywords TEXT[],
-  view_count INTEGER DEFAULT 0,
+  published_at TIMESTAMP WITH TIME ZONE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
-
--- Enums
-CREATE TYPE project_status AS ENUM ('draft', 'in_progress', 'review', 'completed', 'archived');
-CREATE TYPE budget_range AS ENUM ('under_5k', '5k_10k', '10k_25k', '25k_50k', '50k_100k', 'over_100k');
 ```
 
-#### `public.project_categories`
-```sql
-CREATE TABLE public.project_categories (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  name TEXT NOT NULL,
-  slug TEXT UNIQUE NOT NULL,
-  description TEXT,
-  color TEXT DEFAULT '#3B82F6',
-  icon TEXT,
-  parent_id UUID REFERENCES public.project_categories(id),
-  sort_order INTEGER DEFAULT 0,
-  is_active BOOLEAN DEFAULT true,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
+**Project Status:**
+```typescript
+type ProjectStatus = 'draft' | 'in_progress' | 'review' | 'completed' | 'archived';
 ```
 
-### 3. Clients & Relationships
+**Common Project Queries:**
+```typescript
+// Get featured projects
+const { data: featuredProjects } = await supabase
+  .from('projects')
+  .select(`
+    *,
+    client:clients(company_name, logo_url),
+    category:categories(name, color)
+  `)
+  .eq('is_featured', true)
+  .eq('status', 'completed')
+  .order('published_at', { ascending: false });
+
+// Get projects by status
+const { data: draftProjects } = await supabase
+  .from('projects')
+  .select('*')
+  .eq('status', 'draft')
+  .order('created_at', { ascending: false });
+```
+
+### 3. Clients Table
 
 #### `public.clients`
 ```sql
 CREATE TABLE public.clients (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  profile_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
   company_name TEXT NOT NULL,
-  industry TEXT,
+  contact_person TEXT,
+  email TEXT NOT NULL,
+  phone TEXT,
   website TEXT,
   logo_url TEXT,
-  contact_person TEXT,
-  contact_email TEXT,
-  contact_phone TEXT,
-  address JSONB,
-  notes TEXT,
-  status client_status DEFAULT 'active',
-  lead_source lead_source,
-  budget_range budget_range,
-  project_count INTEGER DEFAULT 0,
-  total_revenue DECIMAL(12,2) DEFAULT 0,
-  last_contact_date DATE,
+  industry TEXT,
+  description TEXT,
+  is_active BOOLEAN DEFAULT true,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+```
 
--- Enums
-CREATE TYPE client_status AS ENUM ('prospect', 'active', 'inactive', 'lost');
-CREATE TYPE lead_source AS ENUM ('referral', 'website', 'social_media', 'cold_outreach', 'advertising', 'other');
+**Client Queries:**
+```typescript
+// Get active clients with project count
+const { data: activeClients } = await supabase
+  .from('clients')
+  .select(`
+    *,
+    projects:projects(count)
+  `)
+  .eq('is_active', true);
+
+// Get client projects
+const { data: clientProjects } = await supabase
+  .from('projects')
+  .select('*')
+  .eq('client_id', clientId)
+  .order('created_at', { ascending: false });
 ```
 
 ### 4. Content Management
 
-#### `public.blog_posts`
+#### `public.content`
 ```sql
-CREATE TABLE public.blog_posts (
+CREATE TABLE public.content (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   title TEXT NOT NULL,
   slug TEXT UNIQUE NOT NULL,
-  excerpt TEXT,
-  content JSONB NOT NULL,
-  featured_image_url TEXT,
+  content_type content_type NOT NULL,
+  content JSONB,
   author_id UUID REFERENCES public.profiles(id),
-  category_id UUID REFERENCES public.blog_categories(id),
+  status content_status NOT NULL DEFAULT 'draft',
   tags TEXT[],
-  status post_status DEFAULT 'draft',
-  is_featured BOOLEAN DEFAULT false,
   seo_title TEXT,
   seo_description TEXT,
-  seo_keywords TEXT[],
-  view_count INTEGER DEFAULT 0,
-  read_time INTEGER, -- in minutes
   published_at TIMESTAMP WITH TIME ZONE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
-
--- Enum
-CREATE TYPE post_status AS ENUM ('draft', 'published', 'archived');
 ```
 
-#### `public.blog_categories`
+**Content Types:**
+```typescript
+type ContentType = 'blog_post' | 'testimonial' | 'service' | 'case_study';
+type ContentStatus = 'draft' | 'review' | 'published' | 'archived';
+```
+
+### 5. Media & Files
+
+#### `public.media`
 ```sql
-CREATE TABLE public.blog_categories (
+CREATE TABLE public.media (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  name TEXT NOT NULL,
-  slug TEXT UNIQUE NOT NULL,
-  description TEXT,
-  color TEXT DEFAULT '#10B981',
-  icon TEXT,
-  parent_id UUID REFERENCES public.blog_categories(id),
-  sort_order INTEGER DEFAULT 0,
-  is_active BOOLEAN DEFAULT true,
+  filename TEXT NOT NULL,
+  original_name TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  url TEXT NOT NULL,
+  thumbnail_url TEXT,
+  alt_text TEXT,
+  uploaded_by UUID REFERENCES public.profiles(id),
+  project_id UUID REFERENCES public.projects(id),
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 ```
 
-### 5. Testimonials & Reviews
+**File Upload Queries:**
+```typescript
+// Upload file to Supabase Storage
+const { data, error } = await supabase.storage
+  .from('project-images')
+  .upload(`${projectId}/${filename}`, file);
 
-#### `public.testimonials`
-```sql
-CREATE TABLE public.testimonials (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  client_id UUID REFERENCES public.clients(id),
-  project_id UUID REFERENCES public.projects(id),
-  content TEXT NOT NULL,
-  rating INTEGER CHECK (rating >= 1 AND rating <= 5),
-  author_name TEXT NOT NULL,
-  author_title TEXT,
-  author_company TEXT,
-  author_avatar_url TEXT,
-  is_featured BOOLEAN DEFAULT false,
-  is_approved BOOLEAN DEFAULT false,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
+// Get project media
+const { data: projectMedia } = await supabase
+  .from('media')
+  .select('*')
+  .eq('project_id', projectId)
+  .order('created_at', { ascending: false });
 ```
 
-### 6. Analytics & Tracking
+## 🔐 Row Level Security (RLS) Policies
 
-#### `public.page_views`
+### Authentication Policies
 ```sql
-CREATE TABLE public.page_views (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  page_type TEXT NOT NULL, -- 'project', 'blog', 'home', etc.
-  page_id UUID,
-  visitor_ip TEXT,
-  user_agent TEXT,
-  referrer TEXT,
-  session_id TEXT,
-  user_id UUID REFERENCES public.profiles(id),
-  viewed_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-```
+-- Enable RLS on all tables
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
 
-#### `public.contact_submissions`
-```sql
-CREATE TABLE public.contact_submissions (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  name TEXT NOT NULL,
-  email TEXT NOT NULL,
-  company TEXT,
-  phone TEXT,
-  message TEXT NOT NULL,
-  source TEXT, -- 'contact_form', 'project_inquiry', etc.
-  status submission_status DEFAULT 'new',
-  assigned_to UUID REFERENCES public.profiles(id),
-  notes TEXT,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- Enum
-CREATE TYPE submission_status AS ENUM ('new', 'in_progress', 'contacted', 'qualified', 'converted', 'lost');
-```
-
-## 🔗 Table Relationships
-
-### One-to-Many Relationships
-- **Profile → Projects**: One profile can have many projects
-- **Profile → Blog Posts**: One profile can author many blog posts
-- **Client → Projects**: One client can have many projects
-- **Client → Testimonials**: One client can have many testimonials
-- **Project Category → Projects**: One category can have many projects
-- **Blog Category → Blog Posts**: One category can have many blog posts
-
-### Many-to-Many Relationships
-- **Projects ↔ Team Members**: Projects can have multiple team members, users can work on multiple projects
-- **Projects ↔ Technologies**: Projects can use multiple technologies, technologies can be used in multiple projects
-
-## 📍 Indexes for Performance
-
-```sql
--- Projects table indexes
-CREATE INDEX idx_projects_status ON public.projects(status);
-CREATE INDEX idx_projects_client_id ON public.projects(client_id);
-CREATE INDEX idx_projects_category_id ON public.projects(category_id);
-CREATE INDEX idx_projects_is_published ON public.projects(is_published);
-CREATE INDEX idx_projects_slug ON public.projects(slug);
-CREATE INDEX idx_projects_created_at ON public.projects(created_at DESC);
-
--- Blog posts indexes
-CREATE INDEX idx_blog_posts_status ON public.blog_posts(status);
-CREATE INDEX idx_blog_posts_author_id ON public.blog_posts(author_id);
-CREATE INDEX idx_blog_posts_category_id ON public.blog_posts(category_id);
-CREATE INDEX idx_blog_posts_slug ON public.blog_posts(slug);
-CREATE INDEX idx_blog_posts_published_at ON public.blog_posts(published_at DESC);
-
--- Clients indexes
-CREATE INDEX idx_clients_status ON public.clients(status);
-CREATE INDEX idx_clients_profile_id ON public.clients(profile_id);
-
--- Page views indexes
-CREATE INDEX idx_page_views_page_type ON public.page_views(page_type);
-CREATE INDEX idx_page_views_page_id ON public.page_views(page_id);
-CREATE INDEX idx_page_views_viewed_at ON public.page_views(viewed_at DESC);
-```
-
-## 🔒 Row Level Security (RLS) Policies
-
-### Profiles Table
-```sql
--- Users can only see their own profile
+-- Profiles: Users can only see/edit their own profile
 CREATE POLICY "Users can view own profile" ON public.profiles
   FOR SELECT USING (auth.uid() = id);
 
--- Users can update their own profile
 CREATE POLICY "Users can update own profile" ON public.profiles
   FOR UPDATE USING (auth.uid() = id);
 ```
 
-### Projects Table
+### Project Access Policies
 ```sql
--- Public projects are visible to everyone
-CREATE POLICY "Public projects are viewable by everyone" ON public.projects
-  FOR SELECT USING (is_published = true);
+-- Projects: Public read, authenticated create/update
+CREATE POLICY "Public can view published projects" ON public.projects
+  FOR SELECT USING (status = 'published');
 
--- Team members can view their projects
-CREATE POLICY "Team members can view assigned projects" ON public.projects
-  FOR SELECT USING (
-    auth.uid() = ANY(team_members) OR 
-    auth.uid() IN (
-      SELECT id FROM public.profiles WHERE role IN ('admin', 'manager')
-    )
-  );
+CREATE POLICY "Authenticated users can create projects" ON public.projects
+  FOR INSERT WITH CHECK (auth.role() = 'authenticated');
 
--- Only admins and managers can create/update projects
-CREATE POLICY "Only admins and managers can modify projects" ON public.projects
-  FOR ALL USING (
+CREATE POLICY "Project owners can edit projects" ON public.projects
+  FOR UPDATE USING (
     auth.uid() IN (
-      SELECT id FROM public.profiles WHERE role IN ('admin', 'manager')
+      SELECT author_id FROM public.projects WHERE id = projects.id
     )
   );
 ```
 
-### Clients Table
+## 📈 Database Performance
+
+### Indexes for Common Queries
 ```sql
--- Clients can only see their own data
-CREATE POLICY "Clients can view own data" ON public.clients
-  FOR SELECT USING (profile_id = auth.uid());
+-- Projects table indexes
+CREATE INDEX idx_projects_status ON public.projects(status);
+CREATE INDEX idx_projects_featured ON public.projects(is_featured);
+CREATE INDEX idx_projects_client_id ON public.projects(client_id);
+CREATE INDEX idx_projects_published_at ON public.projects(published_at);
 
--- Team members can view all clients
-CREATE POLICY "Team members can view all clients" ON public.clients
-  FOR SELECT USING (
-    auth.uid() IN (
-      SELECT id FROM public.profiles WHERE role IN ('admin', 'manager', 'designer', 'developer')
-    )
-  );
+-- Content table indexes
+CREATE INDEX idx_content_type_status ON public.content(content_type, status);
+CREATE INDEX idx_content_published_at ON public.content(published_at);
+
+-- Media table indexes
+CREATE INDEX idx_media_project_id ON public.media(project_id);
+CREATE INDEX idx_media_uploaded_by ON public.media(uploaded_by);
 ```
 
-## 🗃️ Storage Buckets
-
-### File Storage Structure
-```
-supabase-storage/
-├── avatars/                 # User profile pictures
-├── project-images/          # Project screenshots and images
-├── client-logos/            # Client company logos
-├── blog-images/             # Blog post featured images
-├── testimonials/            # Testimonial author avatars
-└── documents/               # Project documents and files
-```
-
-## 📊 Data Validation with Zod
-
-All database operations should use Zod schemas for validation:
-
+### Query Optimization Tips
 ```typescript
-// Example: Project creation schema
-export const createProjectSchema = z.object({
-  title: z.string().min(1).max(200),
-  slug: z.string().min(1).max(100).regex(/^[a-z0-9-]+$/),
-  description: z.string().optional(),
-  content: z.any(), // JSONB content from editor
-  client_id: z.string().uuid().optional(),
-  status: z.enum(['draft', 'in_progress', 'review', 'completed', 'archived']),
-  category_id: z.string().uuid().optional(),
-  tags: z.array(z.string()).optional(),
-  technologies: z.array(z.string()).optional(),
-  is_featured: z.boolean().optional(),
-  seo_title: z.string().max(60).optional(),
-  seo_description: z.string().max(160).optional()
-});
+// Use specific column selection instead of *
+const { data } = await supabase
+  .from('projects')
+  .select('id, title, slug, featured_image_url, status')
+  .eq('is_featured', true);
+
+// Use pagination for large datasets
+const { data, count } = await supabase
+  .from('projects')
+  .select('*', { count: 'exact' })
+  .range(0, 9); // First 10 items
+
+// Use filters before joins
+const { data } = await supabase
+  .from('projects')
+  .select(`
+    *,
+    client:clients!inner(company_name, logo_url)
+  `)
+  .eq('status', 'published')
+  .eq('clients.is_active', true);
 ```
 
-## 🚀 Database Migrations
+## 🛠️ Development Commands
 
-Use Supabase migrations for schema changes:
-
+### Database Management
 ```bash
-# Generate migration
-supabase migration new create_projects_table
+# Start local Supabase
+yarn db:start
 
-# Apply migrations
-supabase db push
+# Stop local Supabase
+yarn db:stop
 
-# Reset database (development only)
-supabase db reset
+# Check status
+yarn db:status
+
+# Push schema changes
+yarn db:push
+
+# Reset database (⚠️ destroys all data)
+yarn db:reset
+
+# Generate TypeScript types
+yarn db:generate
 ```
 
-This schema provides a solid foundation for a professional agency CMS with proper relationships, security, and performance optimization.
+### Schema Changes
+```sql
+-- Add new column
+ALTER TABLE public.projects ADD COLUMN new_field TEXT;
+
+-- Modify column type
+ALTER TABLE public.projects ALTER COLUMN description TYPE TEXT;
+
+-- Add constraint
+ALTER TABLE public.projects ADD CONSTRAINT check_title_length 
+  CHECK (char_length(title) >= 3);
+
+-- Create new table
+CREATE TABLE public.new_table (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  name TEXT NOT NULL
+);
+```
+
+## 🔍 Debugging Database Issues
+
+### Check Table Structure
+```sql
+-- View table schema
+\d public.projects
+
+-- Check table data
+SELECT * FROM public.projects LIMIT 5;
+
+-- Check RLS policies
+SELECT schemaname, tablename, policyname, permissive, roles, cmd, qual 
+FROM pg_policies 
+WHERE tablename = 'projects';
+```
+
+### Monitor Queries
+```sql
+-- Check slow queries
+SELECT query, calls, total_time, mean_time
+FROM pg_stat_statements
+ORDER BY mean_time DESC
+LIMIT 10;
+
+-- Check table sizes
+SELECT 
+  schemaname,
+  tablename,
+  pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) as size
+FROM pg_tables
+WHERE schemaname = 'public'
+ORDER BY pg_total_relation_size(schemaname||'.'||tablename) DESC;
+```
+
+### Common Error Solutions
+
+**"Column does not exist":**
+```sql
+-- Check if column exists
+SELECT column_name, data_type 
+FROM information_schema.columns 
+WHERE table_name = 'projects';
+```
+
+**"Foreign key constraint failed":**
+```sql
+-- Check referenced data exists
+SELECT id FROM public.clients WHERE id = 'client-uuid-here';
+```
+
+**"Unique constraint violation":**
+```sql
+-- Check for duplicate values
+SELECT slug, COUNT(*) 
+FROM public.projects 
+GROUP BY slug 
+HAVING COUNT(*) > 1;
+```
+
+## 📚 Related Files
+
+- `docs/project-structure.md` - Project organization and file locations
+- `docs/api-endpoints.md` - API routes that use this database
+- `docs/development-workflow.md` - Development processes and commands

@@ -1,6 +1,34 @@
-# Deployment Guide Documentation
+# Deployment Guide - Context Engineering Guide
 
-This document provides comprehensive deployment instructions for the Agency CMS, covering multiple environments, platforms, and deployment strategies. It includes setup, configuration, monitoring, and maintenance procedures.
+This document helps developers quickly understand and debug the deployment process for the Agency CMS. Use this as a reference when working with AI agents or troubleshooting deployment issues.
+
+## 🚨 Quick Deployment Debugging
+
+### Common Deployment Issues & Solutions
+
+**"Build failed on Vercel" Error:**
+- Check build logs in Vercel dashboard
+- Verify environment variables are set correctly
+- Check if all dependencies are properly installed
+- Verify TypeScript compilation passes locally
+
+**"Database connection failed in production" Error:**
+- Check Supabase project is in production mode
+- Verify production environment variables
+- Check if database is accessible from Vercel
+- Verify RLS policies are configured correctly
+
+**"Image uploads not working in production" Error:**
+- Check Supabase Storage bucket permissions
+- Verify production storage bucket exists
+- Check environment variables for storage
+- Verify CORS settings for production domain
+
+**"App not loading in production" Error:**
+- Check Vercel deployment status
+- Verify domain configuration
+- Check for JavaScript errors in browser console
+- Verify all API routes are working
 
 ## 🚀 Deployment Overview
 
@@ -26,215 +54,65 @@ Development Environment
 └── Local Storage (Local File System)
 ```
 
-### Deployment Platforms
-- **Web Apps**: Vercel (Next.js optimized)
-- **Mobile App**: EAS Build (Expo)
-- **Database**: Supabase (PostgreSQL)
-- **File Storage**: Supabase Storage + CDN
-- **Monitoring**: Sentry, Google Analytics
-- **CI/CD**: GitHub Actions
-
-## 🏗️ Environment Setup
-
-### Environment Variables
-
-#### Production Environment
+### Environment Configuration
 ```bash
-# .env.production
+# Production (.env.production)
 NODE_ENV=production
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_production_anon_key
 SUPABASE_SERVICE_ROLE_KEY=your_production_service_role_key
-SUPABASE_JWT_SECRET=your_production_jwt_secret
 
-# Database
-DATABASE_URL=postgresql://postgres:[password]@db.[project-ref].supabase.co:5432/postgres
-
-# Authentication
-NEXTAUTH_SECRET=your_production_nextauth_secret
-NEXTAUTH_URL=https://your-domain.com
-
-# File Storage
-UPLOADTHING_SECRET=your_production_uploadthing_secret
-UPLOADTHING_APP_ID=your_production_uploadthing_app_id
-
-# Analytics
-GOOGLE_ANALYTICS_ID=GA_MEASUREMENT_ID
-SENTRY_DSN=your_sentry_dsn
-
-# Performance
-NEXT_PUBLIC_VERCEL_ANALYTICS_ID=your_vercel_analytics_id
-```
-
-#### Staging Environment
-```bash
-# .env.staging
+# Staging (.env.staging)
 NODE_ENV=staging
 NEXT_PUBLIC_SUPABASE_URL=https://your-staging-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_staging_anon_key
 SUPABASE_SERVICE_ROLE_KEY=your_staging_service_role_key
-SUPABASE_JWT_SECRET=your_staging_jwt_secret
 
-# Database
-DATABASE_URL=postgresql://postgres:[password]@db.[staging-ref].supabase.co:5432/postgres
-
-# Authentication
-NEXTAUTH_SECRET=your_staging_nextauth_secret
-NEXTAUTH_URL=https://staging.your-domain.com
-
-# File Storage
-UPLOADTHING_SECRET=your_staging_uploadthing_secret
-UPLOADTHING_APP_ID=your_staging_uploadthing_app_id
-```
-
-### Supabase Configuration
-
-#### Production Database Setup
-```bash
-# 1. Create production project
-supabase projects create agency-cms-prod
-
-# 2. Get project reference
-supabase projects list
-
-# 3. Link local project to remote
-supabase link --project-ref your-project-ref
-
-# 4. Push schema to production
-supabase db push
-
-# 5. Set up Row Level Security
-supabase db reset --linked
-```
-
-#### Staging Database Setup
-```bash
-# 1. Create staging project
-supabase projects create agency-cms-staging
-
-# 2. Link to staging
-supabase link --project-ref your-staging-ref
-
-# 3. Push schema
-supabase db push
-
-# 4. Seed with test data
-supabase db seed
+# Development (.env.local)
+NODE_ENV=development
+NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_local_anon_key
+SUPABASE_SERVICE_ROLE_KEY=your_local_service_role_key
 ```
 
 ## 🌐 Vercel Deployment
 
-### Web Application Deployment
-
-#### 1. Project Setup
+### Project Setup
 ```bash
-# Install Vercel CLI
+# 1. Install Vercel CLI
 npm i -g vercel
 
-# Login to Vercel
+# 2. Login to Vercel
 vercel login
 
-# Initialize project
-vercel
+# 3. Link project
+vercel link
 
-# Follow prompts:
-# - Set up and deploy: Yes
-# - Which scope: Select your scope
-# - Link to existing project: No
-# - Project name: agency-cms-web
-# - Directory: ./apps/web
-# - Override settings: No
+# 4. Deploy
+vercel --prod
 ```
 
-#### 2. Configuration Files
-
-**vercel.json (apps/web/)**
+### Vercel Configuration
 ```json
+// vercel.json
 {
   "buildCommand": "yarn build",
   "outputDirectory": ".next",
-  "framework": "nextjs",
   "installCommand": "yarn install",
+  "framework": "nextjs",
+  "env": {
+    "NEXT_PUBLIC_SUPABASE_URL": "@supabase_url",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "@supabase_anon_key",
+    "SUPABASE_SERVICE_ROLE_KEY": "@supabase_service_role_key"
+  },
   "functions": {
     "app/api/**/*.ts": {
-      "runtime": "nodejs18.x"
+      "maxDuration": 30
     }
   },
   "headers": [
-    {
-      "source": "/api/(.*)",
-      "headers": [
-        {
-          "key": "Access-Control-Allow-Origin",
-          "value": "*"
-        },
-        {
-          "key": "Access-Control-Allow-Methods",
-          "value": "GET, POST, PUT, DELETE, OPTIONS"
-        },
-        {
-          "key": "Access-Control-Allow-Headers",
-          "value": "Content-Type, Authorization"
-        }
-      ]
-    }
-  ],
-  "rewrites": [
     {
       "source": "/(.*)",
-      "destination": "/"
-    }
-  ]
-}
-```
-
-#### 3. Environment Variables in Vercel
-```bash
-# Set production environment variables
-vercel env add NEXT_PUBLIC_SUPABASE_URL production
-vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY production
-vercel env add SUPABASE_SERVICE_ROLE_KEY production
-vercel env add NEXTAUTH_SECRET production
-vercel env add NEXTAUTH_URL production
-
-# Set staging environment variables
-vercel env add NEXT_PUBLIC_SUPABASE_URL preview
-vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY preview
-vercel env add SUPABASE_SERVICE_ROLE_KEY preview
-vercel env add NEXTAUTH_SECRET preview
-vercel env add NEXTAUTH_URL preview
-```
-
-### Admin Dashboard Deployment
-
-#### 1. Separate Project Setup
-```bash
-# Navigate to admin app
-cd apps/admin
-
-# Initialize Vercel project
-vercel
-
-# Project name: agency-cms-admin
-# Directory: ./apps/admin
-```
-
-#### 2. Admin Configuration
-```json
-// vercel.json (apps/admin/)
-{
-  "buildCommand": "yarn build",
-  "outputDirectory": ".next",
-  "framework": "nextjs",
-  "installCommand": "yarn install",
-  "functions": {
-    "app/api/**/*.ts": {
-      "runtime": "nodejs18.x"
-    }
-  },
-  "headers": [
-    {
-      "source": "/admin/(.*)",
       "headers": [
         {
           "key": "X-Frame-Options",
@@ -243,6 +121,10 @@ vercel
         {
           "key": "X-Content-Type-Options",
           "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
         }
       ]
     }
@@ -250,79 +132,167 @@ vercel
 }
 ```
 
-## 📱 Mobile App Deployment
+### Environment Variables Setup
+```bash
+# Set environment variables in Vercel
+vercel env add NEXT_PUBLIC_SUPABASE_URL
+vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY
+vercel env add SUPABASE_SERVICE_ROLE_KEY
+vercel env add NEXTAUTH_SECRET
+vercel env add NEXTAUTH_URL
 
-### Expo EAS Build
+# Verify environment variables
+vercel env ls
+```
 
-#### 1. EAS Configuration
-```json
-// eas.json
-{
-  "cli": {
-    "version": ">= 3.13.3"
+### Build Configuration
+```typescript
+// next.config.js
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  // Enable static optimization
+  output: 'standalone',
+  
+  // Image optimization
+  images: {
+    domains: ['your-project.supabase.co'],
+    formats: ['image/webp', 'image/avif'],
   },
-  "build": {
-    "development": {
-      "developmentClient": true,
-      "distribution": "internal"
-    },
-    "preview": {
-      "distribution": "internal",
-      "android": {
-        "buildType": "apk"
-      }
-    },
-    "production": {
-      "android": {
-        "buildType": "aab"
-      }
-    }
-  },
-  "submit": {
-    "production": {
-      "android": {
-        "serviceAccountKeyPath": "./path/to/service-account.json",
-        "track": "production"
+  
+  // Security headers
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          {
+            key: 'X-Frame-Options',
+            value: 'DENY',
+          },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff',
+          },
+          {
+            key: 'Referrer-Policy',
+            value: 'strict-origin-when-cross-origin',
+          },
+        ],
       },
-      "ios": {
-        "appleId": "your-apple-id@example.com",
-        "ascAppId": "your-app-store-connect-app-id",
-        "appleTeamId": "your-apple-team-id"
-      }
+    ];
+  },
+  
+  // Webpack configuration
+  webpack: (config, { isServer }) => {
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        net: false,
+        tls: false,
+      };
     }
-  }
-}
+    return config;
+  },
+};
+
+module.exports = nextConfig;
 ```
 
-#### 2. Build Commands
+## 🗄️ Supabase Production Setup
+
+### Production Database Configuration
 ```bash
-# Development build
-eas build --profile development --platform android
-eas build --profile development --platform ios
+# 1. Create production project
+supabase projects create agency-cms-prod
 
-# Preview build
-eas build --profile preview --platform android
-eas build --profile preview --platform ios
+# 2. Link to production project
+supabase link --project-ref your-project-ref
 
-# Production build
-eas build --profile production --platform android
-eas build --profile production --platform ios
+# 3. Push schema to production
+supabase db push
+
+# 4. Generate production types
+supabase gen types typescript --project-id your-project-ref > packages/types/database.types.ts
 ```
 
-#### 3. App Store Submission
-```bash
-# Submit to Google Play Store
-eas submit --profile production --platform android
+### Row Level Security (RLS) Policies
+```sql
+-- Enable RLS on all tables
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.content ENABLE ROW LEVEL SECURITY;
 
-# Submit to Apple App Store
-eas submit --profile production --platform ios
+-- Public read access for published content
+CREATE POLICY "Public can view published projects" ON public.projects
+  FOR SELECT USING (status = 'published');
+
+CREATE POLICY "Public can view published content" ON public.content
+  FOR SELECT USING (status = 'published');
+
+-- Authenticated user policies
+CREATE POLICY "Users can view own profile" ON public.profiles
+  FOR SELECT USING (auth.uid() = id);
+
+CREATE POLICY "Users can update own profile" ON public.profiles
+  FOR UPDATE USING (auth.uid() = id);
+
+-- Admin policies
+CREATE POLICY "Admins can manage all content" ON public.projects
+  FOR ALL USING (
+    EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND role = 'admin'
+    )
+  );
+```
+
+### Storage Bucket Configuration
+```sql
+-- Create storage buckets
+INSERT INTO storage.buckets (id, name, public) VALUES
+  ('project-images', 'project-images', true),
+  ('client-logos', 'client-logos', true),
+  ('blog-images', 'blog-images', true),
+  ('avatars', 'avatars', true);
+
+-- Set bucket policies
+CREATE POLICY "Public can view project images" ON storage.objects
+  FOR SELECT USING (bucket_id = 'project-images');
+
+CREATE POLICY "Authenticated users can upload project images" ON storage.objects
+  FOR INSERT WITH CHECK (
+    bucket_id = 'project-images' AND auth.role() = 'authenticated'
+  );
+
+CREATE POLICY "Users can manage own avatars" ON storage.objects
+  FOR ALL USING (
+    bucket_id = 'avatars' AND auth.uid()::text = (storage.foldername(name))[1]
+  );
+```
+
+### Database Performance Optimization
+```sql
+-- Create indexes for common queries
+CREATE INDEX CONCURRENTLY idx_projects_status ON public.projects(status);
+CREATE INDEX CONCURRENTLY idx_projects_featured ON public.projects(is_featured);
+CREATE INDEX CONCURRENTLY idx_projects_published_at ON public.projects(published_at);
+CREATE INDEX CONCURRENTLY idx_content_type_status ON public.content(content_type, status);
+
+-- Create composite indexes
+CREATE INDEX CONCURRENTLY idx_projects_status_featured ON public.projects(status, is_featured);
+CREATE INDEX CONCURRENTLY idx_content_type_status_published ON public.content(content_type, status, published_at);
+
+-- Analyze table statistics
+ANALYZE public.projects;
+ANALYZE public.content;
+ANALYZE public.clients;
 ```
 
 ## 🔄 CI/CD Pipeline
 
 ### GitHub Actions Workflow
-
-#### 1. Production Deployment
 ```yaml
 # .github/workflows/deploy-production.yml
 name: Deploy to Production
@@ -336,36 +306,39 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: production
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
-        
+
       - name: Setup Node.js
         uses: actions/setup-node@v3
         with:
           node-version: '18'
           cache: 'yarn'
-          
+
       - name: Install dependencies
         run: yarn install --frozen-lockfile
-        
+
       - name: Run tests
         run: yarn test
-        
+
       - name: Run type checking
         run: yarn type-check
-        
+
+      - name: Run linting
+        run: yarn lint
+
       - name: Build web application
         run: yarn workspace @agency-cms/web build
         env:
           NODE_ENV: production
-          
+
       - name: Build admin dashboard
         run: yarn workspace @agency-cms/admin build
         env:
           NODE_ENV: production
-          
+
       - name: Deploy web to Vercel
         uses: amondnet/vercel-action@v20
         with:
@@ -373,7 +346,7 @@ jobs:
           vercel-org-id: ${{ secrets.ORG_ID }}
           vercel-project-id: ${{ secrets.WEB_PROJECT_ID }}
           vercel-args: '--prod'
-          
+
       - name: Deploy admin to Vercel
         uses: amondnet/vercel-action@v20
         with:
@@ -381,12 +354,12 @@ jobs:
           vercel-org-id: ${{ secrets.ORG_ID }}
           vercel-project-id: ${{ secrets.ADMIN_PROJECT_ID }}
           vercel-args: '--prod'
-          
+
       - name: Run database migrations
         run: |
           supabase link --project-ref ${{ secrets.SUPABASE_PROJECT_REF }}
           supabase db push
-          
+
       - name: Notify deployment
         uses: 8398a7/action-slack@v3
         with:
@@ -396,7 +369,7 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 ```
 
-#### 2. Staging Deployment
+### Staging Deployment Workflow
 ```yaml
 # .github/workflows/deploy-staging.yml
 name: Deploy to Staging
@@ -411,30 +384,30 @@ jobs:
   deploy-staging:
     runs-on: ubuntu-latest
     environment: staging
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
-        
+
       - name: Setup Node.js
         uses: actions/setup-node@v3
         with:
           node-version: '18'
           cache: 'yarn'
-          
+
       - name: Install dependencies
         run: yarn install --frozen-lockfile
-        
+
       - name: Run tests
         run: yarn test
-        
+
       - name: Build applications
         run: |
           yarn workspace @agency-cms/web build
           yarn workspace @agency-cms/admin build
         env:
           NODE_ENV: staging
-          
+
       - name: Deploy to Vercel Preview
         uses: amondnet/vercel-action@v20
         with:
@@ -444,480 +417,346 @@ jobs:
           vercel-args: '--target=preview'
 ```
 
-#### 3. Mobile App Deployment
-```yaml
-# .github/workflows/deploy-mobile.yml
-name: Deploy Mobile App
+### Environment-Specific Builds
+```typescript
+// packages/ui/theme/index.ts
+const getThemeConfig = (environment: string) => {
+  const baseConfig = {
+    tokens,
+    media: {
+      xs: { maxWidth: 480 },
+      sm: { maxWidth: 768 },
+      md: { maxWidth: 1024 },
+      lg: { maxWidth: 1280 },
+      xl: { maxWidth: 1536 },
+    },
+  };
 
-on:
-  push:
-    branches: [main]
-    paths: ['apps/mobile/**']
+  if (environment === 'production') {
+    return {
+      ...baseConfig,
+      themes: {
+        light: {
+          background: tokens.colors.neutral[50],
+          foreground: tokens.colors.neutral[900],
+          primary: tokens.colors.primary[600],
+        },
+        dark: {
+          background: tokens.colors.neutral[900],
+          foreground: tokens.colors.neutral[50],
+          primary: tokens.colors.primary[400],
+        },
+      },
+    };
+  }
 
-jobs:
-  build-android:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
-        
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '18'
-          cache: 'yarn'
-          
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
-        
-      - name: Setup EAS
-        uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-          
-      - name: Build Android APK
-        run: eas build --platform android --non-interactive --no-wait
-        
-  build-ios:
-    runs-on: macos-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
-        
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '18'
-          cache: 'yarn'
-          
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
-        
-      - name: Setup EAS
-        uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-          
-      - name: Build iOS
-        run: eas build --platform ios --non-interactive --no-wait
+  // Development/Staging themes
+  return {
+    ...baseConfig,
+    themes: {
+      light: {
+        background: '#ffffff',
+        foreground: '#000000',
+        primary: '#3B82F6',
+      },
+      dark: {
+        background: '#000000',
+        foreground: '#ffffff',
+        primary: '#60A5FA',
+      },
+    },
+  };
+};
+
+export const config = createTamagui(getThemeConfig(process.env.NODE_ENV || 'development'));
 ```
 
 ## 📊 Monitoring and Analytics
 
-### Performance Monitoring
-
-#### 1. Vercel Analytics
+### Vercel Analytics
 ```typescript
-// apps/web/lib/analytics.ts
+// apps/web/app/layout.tsx
 import { Analytics } from '@vercel/analytics/react';
 
-export function AnalyticsWrapper({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <>
-      {children}
-      <Analytics />
-    </>
+    <html lang="en">
+      <body>
+        {children}
+        <Analytics />
+      </body>
+    </html>
   );
 }
 ```
 
-#### 2. Sentry Error Tracking
+### Performance Monitoring
 ```typescript
-// apps/web/lib/sentry.ts
-import * as Sentry from '@sentry/nextjs';
+// packages/utils/performance.ts
+export function trackPerformance() {
+  if (typeof window === 'undefined') return;
 
-Sentry.init({
-  dsn: process.env.SENTRY_DSN,
-  environment: process.env.NODE_ENV,
-  tracesSampleRate: 1.0,
-  integrations: [
-    new Sentry.BrowserTracing({
-      tracePropagationTargets: ['localhost', 'your-domain.com'],
-    }),
-  ],
-});
-```
-
-#### 3. Custom Performance Monitoring
-```typescript
-// apps/web/lib/performance.ts
-export function trackPageLoad() {
-  if (typeof window !== 'undefined') {
-    // Core Web Vitals
-    const observer = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        if (entry.name === 'LCP') {
-          analytics.track('LCP', { value: entry.startTime });
-        }
-        if (entry.name === 'FID') {
-          analytics.track('FID', { value: entry.processingStart });
-        }
-        if (entry.name === 'CLS') {
-          analytics.track('CLS', { value: entry.value });
-        }
+  // Track Core Web Vitals
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      switch (entry.name) {
+        case 'LCP':
+          console.log('LCP:', entry.startTime);
+          // Send to analytics
+          break;
+        case 'FID':
+          console.log('FID:', entry.processingStart - entry.startTime);
+          break;
+        case 'CLS':
+          console.log('CLS:', entry.value);
+          break;
       }
-    });
-    
-    observer.observe({ entryTypes: ['largest-contentful-paint', 'first-input', 'layout-shift'] });
-  }
-}
-```
-
-### Health Checks
-
-#### 1. API Health Endpoint
-```typescript
-// apps/web/app/api/health/route.ts
-import { NextResponse } from 'next/server';
-
-export async function GET() {
-  try {
-    // Check database connection
-    const { data, error } = await supabase.from('profiles').select('count').limit(1);
-    
-    if (error) {
-      return NextResponse.json(
-        { status: 'unhealthy', database: 'disconnected' },
-        { status: 503 }
-      );
     }
+  });
+
+  observer.observe({ entryTypes: ['largest-contentful-paint', 'first-input', 'layout-shift'] });
+}
+
+// Track page load performance
+export function trackPageLoad() {
+  if (typeof window === 'undefined') return;
+
+  window.addEventListener('load', () => {
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
     
-    return NextResponse.json({
-      status: 'healthy',
-      timestamp: new Date().toISOString(),
-      database: 'connected',
-      environment: process.env.NODE_ENV,
-      version: process.env.npm_package_version,
-    });
-  } catch (error) {
-    return NextResponse.json(
-      { status: 'unhealthy', error: error.message },
-      { status: 500 }
-    );
-  }
+    const metrics = {
+      dns: navigation.domainLookupEnd - navigation.domainLookupStart,
+      tcp: navigation.connectEnd - navigation.connectStart,
+      ttfb: navigation.responseStart - navigation.requestStart,
+      domLoad: navigation.domContentLoadedEventEnd - navigation.navigationStart,
+      windowLoad: navigation.loadEventEnd - navigation.navigationStart,
+    };
+
+    console.log('Page Load Metrics:', metrics);
+    // Send to analytics
+  });
 }
 ```
 
-#### 2. Uptime Monitoring
-```yaml
-# .github/workflows/health-check.yml
-name: Health Check
+### Error Tracking
+```typescript
+// packages/utils/error-tracking.ts
+export function trackError(error: Error, context?: string) {
+  const errorInfo = {
+    message: error.message,
+    stack: error.stack,
+    context,
+    timestamp: new Date().toISOString(),
+    url: typeof window !== 'undefined' ? window.location.href : '',
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+  };
 
-on:
-  schedule:
-    - cron: '*/5 * * * *'  # Every 5 minutes
+  console.error('Error tracked:', errorInfo);
 
-jobs:
-  health-check:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check web app health
-        run: |
-          curl -f https://your-domain.com/api/health || exit 1
-          
-      - name: Check admin dashboard health
-        run: |
-          curl -f https://admin.your-domain.com/api/health || exit 1
-          
-      - name: Notify on failure
-        if: failure()
-        uses: 8398a7/action-slack@v3
-        with:
-          status: failure
-          text: 'Health check failed! Please investigate.'
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+  // Send to error tracking service
+  if (process.env.NODE_ENV === 'production') {
+    // Send to Sentry or similar service
+    // Sentry.captureException(error, { extra: errorInfo });
+  }
+}
+
+// Global error handler
+export function setupErrorHandling() {
+  if (typeof window === 'undefined') return;
+
+  window.addEventListener('error', (event) => {
+    trackError(event.error, 'Global error');
+  });
+
+  window.addEventListener('unhandledrejection', (event) => {
+    trackError(new Error(event.reason), 'Unhandled promise rejection');
+  });
+}
 ```
 
 ## 🔒 Security Configuration
 
 ### Security Headers
-
-#### 1. Next.js Security Headers
 ```typescript
-// apps/web/next.config.js
-const securityHeaders = [
-  {
-    key: 'X-DNS-Prefetch-Control',
-    value: 'on'
-  },
-  {
-    key: 'Strict-Transport-Security',
-    value: 'max-age=63072000; includeSubDomains; preload'
-  },
-  {
-    key: 'X-XSS-Protection',
-    value: '1; mode=block'
-  },
-  {
-    key: 'X-Frame-Options',
-    value: 'SAMEORIGIN'
-  },
-  {
-    key: 'X-Content-Type-Options',
-    value: 'nosniff'
-  },
-  {
-    key: 'Referrer-Policy',
-    value: 'origin-when-cross-origin'
+// next.config.js
+async headers() {
+  return [
+    {
+      source: '/(.*)',
+      headers: [
+        {
+          key: 'X-Frame-Options',
+          value: 'DENY',
+        },
+        {
+          key: 'X-Content-Type-Options',
+          value: 'nosniff',
+        },
+        {
+          key: 'Referrer-Policy',
+          value: 'strict-origin-when-cross-origin',
+        },
+        {
+          key: 'Permissions-Policy',
+          value: 'camera=(), microphone=(), geolocation=()',
+        },
+        {
+          key: 'Strict-Transport-Security',
+          value: 'max-age=31536000; includeSubDomains',
+        },
+      ],
+    },
+    {
+      source: '/api/(.*)',
+      headers: [
+        {
+          key: 'X-Robots-Tag',
+          value: 'noindex, nofollow',
+        },
+      ],
+    },
+  ];
+}
+```
+
+### CORS Configuration
+```typescript
+// packages/api/utils/cors.ts
+export function setupCORS(req: NextRequest, res: NextResponse) {
+  const origin = req.headers.get('origin');
+  const allowedOrigins = [
+    'https://yourdomain.com',
+    'https://admin.yourdomain.com',
+    'http://localhost:3000',
+  ];
+
+  if (origin && allowedOrigins.includes(origin)) {
+    res.headers.set('Access-Control-Allow-Origin', origin);
   }
-];
 
-module.exports = {
-  async headers() {
-    return [
-      {
-        source: '/(.*)',
-        headers: securityHeaders,
-      },
-    ];
-  },
-};
-```
+  res.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.headers.set('Access-Control-Allow-Credentials', 'true');
 
-#### 2. Supabase Security Policies
-```sql
--- Enable RLS on all tables
-ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
-
--- Create security policies
-CREATE POLICY "Users can view own profile" ON public.profiles
-  FOR SELECT USING (auth.uid() = id);
-
-CREATE POLICY "Public projects are viewable by everyone" ON public.projects
-  FOR SELECT USING (is_published = true);
-
-CREATE POLICY "Team members can view all projects" ON public.projects
-  FOR SELECT USING (
-    auth.uid() IN (
-      SELECT id FROM public.profiles WHERE role IN ('admin', 'manager')
-    )
-  );
-```
-
-### SSL/TLS Configuration
-
-#### 1. Vercel SSL
-```bash
-# Vercel automatically provides SSL certificates
-# Custom domains will get SSL certificates automatically
-
-# Verify SSL status
-vercel domains ls
-```
-
-#### 2. Supabase SSL
-```bash
-# Supabase provides SSL by default
-# Verify connection string includes SSL
-DATABASE_URL=postgresql://postgres:[password]@db.[project-ref].supabase.co:5432/postgres?sslmode=require
-```
-
-## 📈 Performance Optimization
-
-### Build Optimization
-
-#### 1. Next.js Bundle Analysis
-```bash
-# Install bundle analyzer
-yarn add -D @next/bundle-analyzer
-
-# Configure next.config.js
-const withBundleAnalyzer = require('@next/bundle-analyzer')({
-  enabled: process.env.ANALYZE === 'true',
-});
-
-module.exports = withBundleAnalyzer({
-  // your existing config
-});
-
-# Analyze bundle
-ANALYZE=true yarn build
-```
-
-#### 2. Image Optimization
-```typescript
-// apps/web/next.config.js
-module.exports = {
-  images: {
-    domains: ['your-project.supabase.co'],
-    formats: ['image/webp', 'image/avif'],
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
-    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
-  },
-};
-```
-
-### Caching Strategy
-
-#### 1. Static Generation
-```typescript
-// apps/web/app/projects/[slug]/page.tsx
-export async function generateStaticParams() {
-  const { data: projects } = await supabase
-    .from('projects')
-    .select('slug')
-    .eq('is_published', true);
-    
-  return projects?.map((project) => ({
-    slug: project.slug,
-  })) || [];
+  return res;
 }
 
-export async function generateMetadata({ params }: { params: { slug: string } }) {
-  const { data: project } = await supabase
-    .from('projects')
-    .select('*')
-    .eq('slug', params.slug)
-    .single();
-    
-  return {
-    title: project?.seo_title || project?.title,
-    description: project?.seo_description || project?.description,
-  };
+// Usage in API routes
+export async function GET(req: NextRequest) {
+  const res = NextResponse.json({ success: true });
+  return setupCORS(req, res);
 }
 ```
 
-#### 2. API Response Caching
+### Rate Limiting
 ```typescript
-// apps/web/app/api/projects/route.ts
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const category = searchParams.get('category');
+// packages/api/utils/rate-limiter.ts
+import { NextRequest, NextResponse } from 'next/server';
+
+const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
+
+export function rateLimit(
+  request: NextRequest,
+  limit: number = 100,
+  windowMs: number = 60000
+) {
+  const identifier = request.headers.get('x-forwarded-for') || 'unknown';
+  const now = Date.now();
+  const windowStart = now - windowMs;
+
+  const userRateLimit = rateLimitMap.get(identifier);
   
-  const cacheKey = `projects-${category || 'all'}`;
-  
-  // Check cache first
-  const cached = await redis.get(cacheKey);
-  if (cached) {
-    return NextResponse.json(JSON.parse(cached));
+  if (!userRateLimit || userRateLimit.resetTime < now) {
+    rateLimitMap.set(identifier, { count: 1, resetTime: now + windowMs });
+    return null;
   }
-  
-  // Fetch from database
-  const { data: projects } = await supabase
-    .from('projects')
-    .select('*')
-    .eq('is_published', true)
-    .eq('category_id', category || '');
-    
-  // Cache for 5 minutes
-  await redis.setex(cacheKey, 300, JSON.stringify(projects));
-  
-  return NextResponse.json({ success: true, projects });
+
+  if (userRateLimit.count >= limit) {
+    return NextResponse.json(
+      { success: false, error: { code: 'RATE_LIMITED', message: 'Too many requests' } },
+      { status: 429 }
+    );
+  }
+
+  userRateLimit.count++;
+  return null;
+}
+
+// Usage in API routes
+export async function POST(req: NextRequest) {
+  const rateLimitResult = rateLimit(req, 10, 60000); // 10 requests per minute
+  if (rateLimitResult) return rateLimitResult;
+
+  // Continue with request processing
 }
 ```
 
-## 🚨 Troubleshooting
+## 🚨 Troubleshooting Deployment
 
-### Common Deployment Issues
-
-#### 1. Build Failures
+### Build Failures
 ```bash
 # Check build logs
-vercel logs your-project-name
+vercel logs your-project.vercel.app
 
-# Common issues and solutions:
-# - Missing environment variables
-# - TypeScript errors
-# - Dependency conflicts
-# - Memory issues during build
+# Build locally to test
+yarn build
+
+# Check TypeScript errors
+yarn type-check
+
+# Check linting errors
+yarn lint
+
+# Verify environment variables
+vercel env ls
 ```
 
-#### 2. Database Connection Issues
+### Database Connection Issues
 ```bash
 # Check Supabase status
 supabase status
 
-# Verify environment variables
-echo $NEXT_PUBLIC_SUPABASE_URL
-echo $SUPABASE_SERVICE_ROLE_KEY
-
 # Test connection
 supabase db ping
+
+# Check RLS policies
+supabase db diff
+
+# Verify production schema
+supabase db pull
 ```
 
-#### 3. Performance Issues
+### Performance Issues
 ```bash
-# Check Vercel analytics
-vercel analytics
+# Check bundle size
+yarn build:analyze
 
 # Monitor Core Web Vitals
-# Check bundle size
-ANALYZE=true yarn build
+# Use Chrome DevTools Performance tab
 
-# Optimize images
 # Check database query performance
+# Use Supabase dashboard Analytics
 ```
 
-### Rollback Procedures
-
-#### 1. Vercel Rollback
+### Security Issues
 ```bash
-# List deployments
-vercel ls
+# Check security headers
+curl -I https://yourdomain.com
 
-# Rollback to previous version
-vercel rollback [deployment-url]
+# Verify CORS settings
+# Test from different origins
 
-# Or rollback via dashboard
-# Go to Vercel dashboard → Deployments → Select version → Rollback
+# Check rate limiting
+# Monitor API usage patterns
 ```
 
-#### 2. Database Rollback
-```bash
-# Revert to previous migration
-supabase db reset --linked
+## 📚 Related Files
 
-# Or restore from backup
-supabase db restore --linked [backup-file]
-```
-
-## 📚 Maintenance
-
-### Regular Maintenance Tasks
-
-#### 1. Dependency Updates
-```bash
-# Check for outdated packages
-yarn outdated
-
-# Update dependencies
-yarn upgrade
-
-# Update specific packages
-yarn upgrade @types/react @types/node
-
-# Test after updates
-yarn test
-yarn build
-```
-
-#### 2. Database Maintenance
-```bash
-# Regular backups
-supabase db dump --linked
-
-# Vacuum and analyze
-supabase db reset --linked
-
-# Check for unused indexes
-# Monitor query performance
-```
-
-#### 3. Security Updates
-```bash
-# Audit dependencies
-yarn audit
-
-# Fix security vulnerabilities
-yarn audit --fix
-
-# Update security headers
-# Review access controls
-```
-
-This deployment guide provides comprehensive coverage of all aspects needed to successfully deploy and maintain the Agency CMS in production environments.
+- `docs/project-structure.md` - Project organization and file locations
+- `docs/database-schema.md` - Database structure and relationships
+- `docs/api-endpoints.md` - API routes and validation
+- `docs/development-workflow.md` - Development processes and commands

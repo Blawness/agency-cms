@@ -1,20 +1,47 @@
-# Content Management Documentation
+# Content Management - Context Engineering Guide
 
-This document provides a comprehensive guide to using the Agency CMS for managing content, projects, clients, and other digital assets. It covers both the user interface and the underlying content management processes.
+This document helps developers quickly understand and debug the content management system for the Agency CMS. Use this as a reference when working with AI agents or troubleshooting CMS issues.
+
+## 🚨 Quick CMS Debugging
+
+### Common CMS Issues & Solutions
+
+**"Content not saving" Error:**
+- Check if user has proper permissions
+- Verify form validation is passing
+- Check database connection and RLS policies
+- Look for JavaScript errors in console
+
+**"Image not uploading" Error:**
+- Check file size limits (10MB default)
+- Verify file type is allowed
+- Check Supabase Storage bucket permissions
+- Verify environment variables for storage
+
+**"Rich text editor not working" Error:**
+- Check if editor component is properly imported
+- Verify editor dependencies are installed
+- Check for CSS conflicts with Tamagui
+- Look for JavaScript errors in console
+
+**"Content not displaying" Error:**
+- Check if content is published
+- Verify content status in database
+- Check if user has access permissions
+- Look for API endpoint errors
 
 ## 🎯 CMS Overview
 
-The Agency CMS is a headless content management system designed specifically for web agencies to manage:
-
-- **Portfolio Projects**: Showcase completed work and case studies
-- **Client Management**: Track client relationships and project status
-- **Content Marketing**: Blog posts, testimonials, and industry insights
-- **Media Assets**: Images, documents, and project files
-- **SEO Management**: Meta tags, structured data, and content optimization
+The Agency CMS manages:
+- **Portfolio Projects**: Client work and case studies
+- **Client Management**: Company information and relationships
+- **Content Marketing**: Blog posts, testimonials, services
+- **Media Assets**: Images, documents, project files
+- **SEO Management**: Meta tags, structured data, optimization
 
 ## 🏗️ Content Architecture
 
-### Content Types
+### Content Types Structure
 ```
 Content Types
 ├── Projects
@@ -36,642 +63,860 @@ Content Types
 ```
 
 ### Content Relationships
-```
-Project ←→ Client (Many-to-One)
-Project ←→ Categories (Many-to-Many)
-Project ←→ Technologies (Many-to-Many)
-Blog Post ←→ Author (Many-to-One)
-Blog Post ←→ Categories (Many-to-Many)
-Testimonial ←→ Client (Many-to-One)
-Testimonial ←→ Project (Many-to-One)
-```
-
-## 📝 Project Management
-
-### Creating a New Project
-
-#### 1. Basic Information
 ```typescript
+// Project can have multiple relationships
+interface Project {
+  id: string;
+  title: string;
+  client_id?: string;        // Links to client
+  category_id?: string;       // Links to category
+  tags: string[];            // Multiple tags
+  technologies: string[];     // Multiple technologies
+  media: Media[];            // Multiple media files
+  author_id: string;         // Links to user profile
+}
+
+// Client can have multiple projects
+interface Client {
+  id: string;
+  company_name: string;
+  projects: Project[];       // One-to-many with projects
+  testimonials: Testimonial[]; // One-to-many with testimonials
+}
+```
+
+## 📝 Content Creation Workflow
+
+### Project Creation Process
+```typescript
+// 1. Basic Information
 interface ProjectBasicInfo {
-  title: string;           // Project title (required)
-  slug: string;            // URL-friendly identifier (required)
-  description: string;     // Short description (required)
+  title: string;           // Required
+  slug: string;            // Required, URL-friendly
+  description: string;     // Required
   excerpt: string;         // Brief summary for listings
   featured_image_url: string; // Main project image
 }
-```
 
-**Example:**
-```json
-{
-  "title": "E-commerce Website Redesign",
-  "slug": "ecommerce-website-redesign",
-  "description": "Complete redesign of an online store with improved UX and conversion optimization",
-  "excerpt": "Modern e-commerce platform redesign focusing on user experience and conversion rates",
-  "featured_image_url": "/images/projects/ecommerce-redesign-hero.jpg"
-}
-```
-
-#### 2. Detailed Content
-```typescript
+// 2. Content Details
 interface ProjectContent {
-  content: any;            // Rich content from editor (JSONB)
+  content: any;            // Rich text content from editor
   gallery_urls: string[];  // Additional project images
-  project_url?: string;    // Live project URL
-  github_url?: string;     // Source code repository
-  start_date?: string;     // Project start date
-  end_date?: string;       // Project completion date
+  project_url?: string;    // Live project link
+  github_url?: string;     // Source code link
 }
-```
 
-**Content Editor Structure:**
-```json
-{
-  "content": {
-    "blocks": [
-      {
-        "type": "hero",
-        "data": {
-          "title": "Project Overview",
-          "subtitle": "Modern e-commerce redesign",
-          "image": "/images/projects/hero.jpg"
-        }
-      },
-      {
-        "type": "text",
-        "data": {
-          "content": "This project involved..."
-        }
-      },
-      {
-        "type": "gallery",
-        "data": {
-          "images": ["/images/projects/screen1.jpg", "/images/projects/screen2.jpg"]
-        }
-      }
-    ]
-  }
-}
-```
-
-#### 3. Project Metadata
-```typescript
-interface ProjectMetadata {
-  category_id: string;     // Project category
+// 3. Categorization
+interface ProjectCategorization {
+  category_id?: string;    // Project category
   tags: string[];          // Searchable tags
-  technologies: string[];   // Technologies used
-  budget_range?: string;   // Project budget range
-  team_members: string[];  // Team member IDs
+  technologies: string[];  // Technologies used
   is_featured: boolean;    // Featured on homepage
-  seo_title?: string;      // Custom SEO title
-  seo_description?: string; // Custom SEO description
-  seo_keywords?: string[]; // SEO keywords
+}
+
+// 4. SEO Information
+interface ProjectSEO {
+  seo_title?: string;      // Custom page title
+  seo_description?: string; // Meta description
+  seo_keywords?: string[]; // Meta keywords
 }
 ```
 
-### Project Workflow
-
-#### Draft → Review → Published
-```
-1. Draft Creation
-   ├── Basic information entry
-   ├── Content creation
-   ├── Media upload
-   └── Metadata setup
-
-2. Review Process
-   ├── Content review
-   ├── SEO optimization
-   ├── Image optimization
-   └── Final approval
-
-3. Publication
-   ├── Status change to published
-   ├── SEO indexing
-   ├── Social media sharing
-   └── Analytics tracking
-```
-
-### Project Templates
-
-#### Case Study Template
+### Content Editor Implementation
 ```typescript
-interface CaseStudyTemplate {
-  sections: [
-    "project-overview",
-    "challenge",
-    "solution",
-    "process",
-    "results",
-    "technologies",
-    "testimonials"
-  ];
-  required_fields: [
-    "title",
-    "description",
-    "challenge",
-    "solution",
-    "results",
-    "client_testimonial"
-  ];
+// packages/ui/components/content/ContentEditor.tsx
+interface ContentEditorProps {
+  value: any;
+  onChange: (content: any) => void;
+  placeholder?: string;
+  readOnly?: boolean;
 }
-```
 
-#### Portfolio Template
-```typescript
-interface PortfolioTemplate {
-  sections: [
-    "project-overview",
-    "gallery",
-    "technologies",
-    "project-link"
-  ];
-  required_fields: [
-    "title",
-    "description",
-    "featured_image",
-    "gallery_images"
-  ];
-}
-```
+export function ContentEditor({
+  value,
+  onChange,
+  placeholder = 'Start writing...',
+  readOnly = false,
+}: ContentEditorProps) {
+  const [editor, setEditor] = useState<any>(null);
 
-## 👥 Client Management
-
-### Client Profile Structure
-```typescript
-interface ClientProfile {
-  company_name: string;    // Company name (required)
-  industry: string;        // Industry sector
-  website: string;         // Company website
-  logo_url: string;        // Company logo
-  contact_person: string;  // Primary contact
-  contact_email: string;   // Contact email
-  contact_phone: string;   // Contact phone
-  address: any;            // Company address (JSONB)
-  notes: string;           // Internal notes
-  status: ClientStatus;    // Client relationship status
-  lead_source: LeadSource; // How they found you
-  budget_range: string;    // Typical budget range
-}
-```
-
-### Client Status Management
-```typescript
-type ClientStatus = 'prospect' | 'active' | 'inactive' | 'lost';
-
-interface ClientStatusWorkflow {
-  prospect: {
-    next_steps: ['qualification', 'proposal', 'contract'];
-    actions: ['schedule_call', 'send_proposal', 'follow_up'];
+  const handleEditorReady = (editorInstance: any) => {
+    setEditor(editorInstance);
   };
-  active: {
-    next_steps: ['project_delivery', 'maintenance', 'upsell'];
-    actions: ['project_update', 'client_meeting', 'feedback_request'];
+
+  const handleChange = (content: any) => {
+    onChange(content);
   };
-  inactive: {
-    next_steps: ['reengagement', 'referral_request', 'case_study'];
-    actions: ['newsletter', 'case_study_share', 'referral_ask'];
-  };
+
+  return (
+    <Stack gap="$md">
+      <Stack
+        borderWidth={1}
+        borderColor="$neutral300"
+        borderRadius="$md"
+        minHeight={300}
+      >
+        {readOnly ? (
+          <div
+            dangerouslySetInnerHTML={{ __html: value }}
+            style={{ padding: '16px' }}
+          />
+        ) : (
+          <Editor
+            onReady={handleEditorReady}
+            onChange={handleChange}
+            init={{
+              height: 300,
+              menubar: false,
+              plugins: [
+                'advlist', 'autolink', 'lists', 'link', 'image', 'charmap',
+                'preview', 'anchor', 'searchreplace', 'visualblocks', 'code',
+                'fullscreen', 'insertdatetime', 'media', 'table', 'code', 'help',
+                'wordcount'
+              ],
+              toolbar: 'undo redo | blocks | ' +
+                'bold italic forecolor | alignleft aligncenter ' +
+                'alignright alignjustify | bullist numlist outdent indent | ' +
+                'removeformat | help',
+              content_style: 'body { font-family:Helvetica,Arial,sans-serif; font-size:14px }'
+            }}
+          />
+        )}
+      </Stack>
+      
+      {!readOnly && (
+        <Text fontSize="$sm" color="$neutral500">
+          Use the toolbar above to format your content
+        </Text>
+      )}
+    </Stack>
+  );
 }
 ```
 
-### Client Communication Log
+### Form Validation
 ```typescript
-interface CommunicationLog {
-  date: string;
-  type: 'email' | 'call' | 'meeting' | 'proposal';
-  subject: string;
-  notes: string;
-  next_action?: string;
-  follow_up_date?: string;
-  created_by: string;
-}
-```
+// packages/api/validators/project.ts
+import { z } from 'zod';
 
-## 📰 Content Management
+export const createProjectSchema = z.object({
+  title: z.string()
+    .min(1, 'Title is required')
+    .max(200, 'Title must be less than 200 characters'),
+  
+  slug: z.string()
+    .min(1, 'Slug is required')
+    .max(100, 'Slug must be less than 100 characters')
+    .regex(/^[a-z0-9-]+$/, 'Slug can only contain lowercase letters, numbers, and hyphens'),
+  
+  description: z.string()
+    .min(1, 'Description is required')
+    .max(1000, 'Description must be less than 1000 characters'),
+  
+  content: z.any().optional(),
+  
+  client_id: z.string().uuid().optional(),
+  
+  status: z.enum(['draft', 'in_progress', 'review', 'completed', 'archived']),
+  
+  category_id: z.string().uuid().optional(),
+  
+  tags: z.array(z.string()).optional(),
+  
+  technologies: z.array(z.string()).optional(),
+  
+  is_featured: z.boolean().optional(),
+  
+  seo_title: z.string().max(60, 'SEO title must be less than 60 characters').optional(),
+  
+  seo_description: z.string().max(160, 'SEO description must be less than 160 characters').optional(),
+});
 
-### Blog Post Management
-
-#### Post Structure
-```typescript
-interface BlogPost {
-  title: string;           // Post title
-  slug: string;            // URL slug
-  excerpt: string;         // Post excerpt
-  content: any;            // Rich content (JSONB)
-  featured_image_url: string; // Hero image
-  author_id: string;       // Author ID
-  category_id: string;     // Category
-  tags: string[];          // Tags
-  status: PostStatus;      // Draft/Published/Archived
-  is_featured: boolean;    // Featured post
-  seo_title?: string;      // Custom SEO title
-  seo_description?: string; // Custom SEO description
-  seo_keywords?: string[]; // SEO keywords
-  read_time: number;       // Estimated read time
-  published_at: string;    // Publication date
-}
-```
-
-#### Blog Workflow
-```
-1. Content Creation
-   ├── Topic research
-   ├── Outline creation
-   ├── Content writing
-   └── Image selection
-
-2. Editorial Review
-   ├── Content review
-   ├── Fact checking
-   ├── SEO optimization
-   └── Image optimization
-
-3. Publication
-   ├── Final review
-   ├── Status change
-   ├── Social sharing
-   └── Newsletter inclusion
-```
-
-### Content Editor Features
-
-#### Rich Text Editor
-```typescript
-interface RichTextEditor {
-  features: [
-    'headings',
-    'paragraphs',
-    'bold_italic',
-    'lists',
-    'links',
-    'images',
-    'code_blocks',
-    'quotes',
-    'tables'
-  ];
-  media_handling: {
-    image_upload: true;
-    image_optimization: true;
-    responsive_images: true;
-    alt_text_required: true;
-  };
-}
-```
-
-#### Block-Based Editor
-```typescript
-interface BlockEditor {
-  block_types: [
-    'text',
-    'image',
-    'gallery',
-    'video',
-    'quote',
-    'code',
-    'table',
-    'cta',
-    'testimonial'
-  ];
-  block_actions: [
-    'add_block',
-    'delete_block',
-    'move_block',
-    'duplicate_block',
-    'block_settings'
-  ];
-}
+export const updateProjectSchema = createProjectSchema.partial();
 ```
 
 ## 🖼️ Media Management
 
-### Media Library Structure
+### File Upload System
 ```typescript
-interface MediaLibrary {
-  folders: {
-    avatars: string;       // User profile pictures
-    projects: string;      // Project images
-    blog: string;          // Blog post images
-    clients: string;       // Client logos
-    testimonials: string;  // Testimonial images
-    documents: string;     // Project documents
+// packages/ui/components/media/FileUpload.tsx
+interface FileUploadProps {
+  onUpload: (file: File) => Promise<string>;
+  acceptedTypes?: string[];
+  maxSize?: number;
+  multiple?: boolean;
+  onError?: (error: string) => void;
+}
+
+export function FileUpload({
+  onUpload,
+  acceptedTypes = ['image/*', 'application/pdf'],
+  maxSize = 10 * 1024 * 1024, // 10MB
+  multiple = false,
+  onError,
+}: FileUploadProps) {
+  const [isUploading, setIsUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+
+  const handleFile = async (file: File) => {
+    // Validate file type
+    if (!acceptedTypes.some(type => {
+      if (type.endsWith('/*')) {
+        return file.type.startsWith(type.slice(0, -1));
+      }
+      return file.type === type;
+    })) {
+      onError?.(`File type ${file.type} is not allowed`);
+      return;
+    }
+
+    // Validate file size
+    if (file.size > maxSize) {
+      onError?.(`File size ${(file.size / 1024 / 1024).toFixed(2)}MB exceeds limit`);
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const url = await onUpload(file);
+      // Handle successful upload
+    } catch (error) {
+      onError?.(error.message);
+    } finally {
+      setIsUploading(false);
+    }
   };
-  file_types: {
-    images: ['jpg', 'jpeg', 'png', 'webp', 'svg'];
-    documents: ['pdf', 'doc', 'docx', 'txt'];
-    videos: ['mp4', 'webm', 'mov'];
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragActive(false);
+    
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleFile(e.dataTransfer.files[0]);
+    }
   };
+
+  return (
+    <Stack
+      borderWidth={2}
+      borderColor={dragActive ? '$primary' : '$neutral300'}
+      borderStyle="dashed"
+      borderRadius="$lg"
+      padding="$xl"
+      alignItems="center"
+      justifyContent="center"
+      backgroundColor={dragActive ? '$primary50' : '$neutral50'}
+      onDrop={handleDrop}
+      onDragOver={(e) => e.preventDefault()}
+      onDragEnter={() => setDragActive(true)}
+      onDragLeave={() => setDragActive(false)}
+    >
+      {isUploading ? (
+        <Stack alignItems="center" gap="$md">
+          <Spinner size="large" />
+          <Text>Uploading...</Text>
+        </Stack>
+      ) : (
+        <Stack alignItems="center" gap="$md">
+          <Icon name="upload" size={48} color="$neutral400" />
+          <Text fontSize="$lg" fontWeight="$semibold" color="$neutral600">
+            Drop files here or click to upload
+          </Text>
+          <Text fontSize="$sm" color="$neutral500" textAlign="center">
+            Supported formats: {acceptedTypes.join(', ')}
+            <br />
+            Max size: {(maxSize / 1024 / 1024).toFixed(0)}MB
+          </Text>
+          <input
+            type="file"
+            accept={acceptedTypes.join(',')}
+            multiple={multiple}
+            onChange={(e) => {
+              if (e.target.files?.[0]) {
+                handleFile(e.target.files[0]);
+              }
+            }}
+            style={{ display: 'none' }}
+            id="file-upload"
+          />
+          <Button asChild>
+            <label htmlFor="file-upload">
+              Choose Files
+            </label>
+          </Button>
+        </Stack>
+      )}
+    </Stack>
+  );
 }
 ```
 
-### Image Optimization
+### Media Library
 ```typescript
-interface ImageOptimization {
-  formats: {
-    webp: true;           // Modern web format
-    avif: true;           // Next-gen format
-    responsive: true;      // Multiple sizes
-  };
-  optimization: {
-    quality: 85;          // JPEG quality
-    compression: 'high';  // Compression level
-    metadata: 'stripped'; // Remove metadata
-  };
-  sizes: {
-    thumbnail: '150x150';
-    small: '300x300';
-    medium: '600x600';
-    large: '1200x1200';
-    original: 'full_size';
-  };
+// packages/ui/components/media/MediaLibrary.tsx
+interface MediaLibraryProps {
+  onSelect: (media: Media) => void;
+  selectedMedia?: Media[];
+  multiple?: boolean;
+  filterType?: string;
 }
-```
 
-### File Upload Process
-```typescript
-interface FileUpload {
-  validation: {
-    max_size: '10MB';
-    allowed_types: string[];
-    required_fields: ['file', 'alt_text'];
+export function MediaLibrary({
+  onSelect,
+  selectedMedia = [],
+  multiple = false,
+  filterType,
+}: MediaLibraryProps) {
+  const [media, setMedia] = useState<Media[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    fetchMedia();
+  }, [filterType]);
+
+  const fetchMedia = async () => {
+    setIsLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('media')
+        .select('*')
+        .eq('mime_type', filterType)
+        .ilike('filename', `%${searchQuery}%`)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setMedia(data || []);
+    } catch (error) {
+      console.error('Failed to fetch media:', error);
+    } finally {
+      setIsLoading(false);
+    }
   };
-  processing: {
-    image_optimization: true;
-    thumbnail_generation: true;
-    metadata_extraction: true;
+
+  const handleSelect = (media: Media) => {
+    if (multiple) {
+      // Toggle selection
+      const isSelected = selectedMedia.some(m => m.id === media.id);
+      if (isSelected) {
+        onSelect(media); // Remove from selection
+      } else {
+        onSelect(media); // Add to selection
+      }
+    } else {
+      onSelect(media);
+    }
   };
-  storage: {
-    local: 'development';
-    cloud: 'production';
-    cdn: 'production';
-  };
-}
-```
 
-## 🔍 SEO Management
+  return (
+    <Stack gap="$lg">
+      {/* Search */}
+      <Input
+        placeholder="Search media files..."
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        leftIcon={<Icon name="search" size={20} />}
+        onBlur={fetchMedia}
+      />
 
-### SEO Fields
-```typescript
-interface SEOFields {
-  title: string;           // Page title (50-60 characters)
-  description: string;      // Meta description (150-160 characters)
-  keywords: string[];       // Meta keywords
-  canonical_url?: string;  // Canonical URL
-  og_title?: string;       // Open Graph title
-  og_description?: string; // Open Graph description
-  og_image?: string;       // Open Graph image
-  twitter_card?: string;   // Twitter card type
-  structured_data?: any;   // JSON-LD structured data
-}
-```
+      {/* Media Grid */}
+      {isLoading ? (
+        <Stack alignItems="center" padding="$xl">
+          <Spinner size="large" />
+          <Text>Loading media...</Text>
+        </Stack>
+      ) : (
+        <Stack
+          flexDirection="row"
+          flexWrap="wrap"
+          gap="$md"
+          justifyContent="center"
+        >
+          {media.map((item) => (
+            <Pressable
+              key={item.id}
+              onPress={() => handleSelect(item)}
+              style={({ pressed }) => [
+                {
+                  opacity: pressed ? 0.7 : 1,
+                  borderWidth: 2,
+                  borderColor: selectedMedia.some(m => m.id === item.id) 
+                    ? '$primary' 
+                    : 'transparent',
+                  borderRadius: '$md',
+                  overflow: 'hidden',
+                },
+              ]}
+            >
+              {item.mime_type.startsWith('image/') ? (
+                <Image
+                  source={{ uri: item.url }}
+                  style={{ width: 120, height: 120 }}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Stack
+                  width={120}
+                  height={120}
+                  backgroundColor="$neutral100"
+                  alignItems="center"
+                  justifyContent="center"
+                >
+                  <Icon name="file" size={48} color="$neutral400" />
+                  <Text fontSize="$xs" color="$neutral500" textAlign="center">
+                    {item.original_name}
+                  </Text>
+                </Stack>
+              )}
+            </Pressable>
+          ))}
+        </Stack>
+      )}
 
-### SEO Optimization Process
-```
-1. Keyword Research
-   ├── Primary keywords
-   ├── Long-tail keywords
-   ├── Competitor analysis
-   └── Search volume data
-
-2. On-Page Optimization
-   ├── Title tag optimization
-   ├── Meta description
-   ├── Header structure
-   └── Content optimization
-
-3. Technical SEO
-   ├── Page speed optimization
-   ├── Mobile responsiveness
-   ├── Schema markup
-   └── Internal linking
-```
-
-### SEO Monitoring
-```typescript
-interface SEOMonitoring {
-  metrics: [
-    'page_rank',
-    'organic_traffic',
-    'keyword_positions',
-    'click_through_rate',
-    'bounce_rate',
-    'time_on_page'
-  ];
-  tools: [
-    'google_search_console',
-    'google_analytics',
-    'semrush',
-    'ahrefs'
-  ];
-}
-```
-
-## 📊 Content Analytics
-
-### Content Performance Metrics
-```typescript
-interface ContentMetrics {
-  views: number;           // Page views
-  unique_visitors: number; // Unique visitors
-  time_on_page: number;    // Average time on page
-  bounce_rate: number;     // Bounce rate
-  social_shares: number;   // Social media shares
-  comments: number;        // User comments
-  conversions: number;     // Goal conversions
-}
-```
-
-### Content Analytics Dashboard
-```typescript
-interface AnalyticsDashboard {
-  overview: {
-    total_views: number;
-    total_posts: number;
-    average_engagement: number;
-    top_performing_content: Content[];
-  };
-  trends: {
-    views_over_time: TimeSeriesData[];
-    popular_content: Content[];
-    traffic_sources: SourceData[];
-  };
-  insights: {
-    best_posting_times: string[];
-    optimal_content_length: number;
-    top_keywords: string[];
-  };
+      {media.length === 0 && !isLoading && (
+        <Stack alignItems="center" padding="$xl">
+          <Text color="$neutral500">No media files found</Text>
+        </Stack>
+      )}
+    </Stack>
+  );
 }
 ```
 
 ## 🔄 Content Workflow
 
-### Editorial Calendar
+### Content Status Management
 ```typescript
-interface EditorialCalendar {
-  planned_content: {
-    date: string;
-    type: 'blog_post' | 'case_study' | 'newsletter';
-    title: string;
-    author: string;
-    status: 'planned' | 'in_progress' | 'review' | 'published';
-    assigned_to: string;
-  }[];
-  content_themes: {
-    month: string;
-    theme: string;
-    content_ideas: string[];
-  }[];
+// Content workflow states
+type ContentStatus = 'draft' | 'review' | 'published' | 'archived';
+
+// Workflow transitions
+const WORKFLOW_TRANSITIONS = {
+  draft: ['review', 'archived'],
+  review: ['published', 'draft', 'archived'],
+  published: ['archived', 'draft'],
+  archived: ['draft'],
+} as const;
+
+// Check if transition is allowed
+function canTransition(from: ContentStatus, to: ContentStatus): boolean {
+  return WORKFLOW_TRANSITIONS[from]?.includes(to) || false;
+}
+
+// Get available transitions for current status
+function getAvailableTransitions(currentStatus: ContentStatus): ContentStatus[] {
+  return WORKFLOW_TRANSITIONS[currentStatus] || [];
 }
 ```
 
 ### Content Approval Process
-```
-1. Content Creation
-   ├── Author creates content
-   ├── Self-review and editing
-   └── Submit for review
-
-2. Editorial Review
-   ├── Content quality check
-   ├── Fact verification
-   ├── SEO optimization
-   └── Image optimization
-
-3. Final Approval
-   ├── Final review
-   ├── Legal compliance check
-   └── Publication approval
-
-4. Publication
-   ├── Status update
-   ├── Social media sharing
-   ├── Newsletter inclusion
-   └── Analytics tracking
-```
-
-## 🚀 Content Publishing
-
-### Publishing Options
 ```typescript
-interface PublishingOptions {
-  immediate: boolean;       // Publish immediately
-  scheduled: string;        // Schedule for specific date/time
-  draft: boolean;           // Save as draft
-  private: boolean;         // Private content (password protected)
+// packages/ui/components/content/ContentApproval.tsx
+interface ContentApprovalProps {
+  content: {
+    id: string;
+    title: string;
+    status: ContentStatus;
+    author_id: string;
+  };
+  onStatusChange: (status: ContentStatus) => Promise<void>;
+  currentUserRole: string;
+}
+
+export function ContentApproval({
+  content,
+  onStatusChange,
+  currentUserRole,
+}: ContentApprovalProps) {
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [comment, setComment] = useState('');
+
+  const canApprove = currentUserRole === 'admin' || currentUserRole === 'manager';
+  const canPublish = currentUserRole === 'admin';
+  const availableTransitions = getAvailableTransitions(content.status);
+
+  const handleStatusChange = async (newStatus: ContentStatus) => {
+    if (!canTransition(content.status, newStatus)) {
+      alert('Invalid status transition');
+      return;
+    }
+
+    setIsUpdating(true);
+    try {
+      await onStatusChange(newStatus);
+      
+      // Log the status change
+      await supabase.from('content_status_changes').insert({
+        content_id: content.id,
+        from_status: content.status,
+        to_status: newStatus,
+        changed_by: currentUser.id,
+        comment: comment,
+      });
+      
+      setComment('');
+    } catch (error) {
+      console.error('Failed to update status:', error);
+      alert('Failed to update status');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  return (
+    <Stack gap="$md" padding="$lg" backgroundColor="$neutral50" borderRadius="$md">
+      <Text fontSize="$lg" fontWeight="$semibold">
+        Content Approval
+      </Text>
+      
+      <Stack gap="$sm">
+        <Text fontSize="$sm" color="$neutral600">
+          Current Status: <Text fontWeight="$semibold">{content.status}</Text>
+        </Text>
+        
+        <Text fontSize="$sm" color="$neutral600">
+          Author: {content.author_id}
+        </Text>
+      </Stack>
+
+      {canApprove && availableTransitions.length > 0 && (
+        <Stack gap="$sm">
+          <Text fontSize="$sm" fontWeight="$medium">
+            Available Actions:
+          </Text>
+          
+          <Stack flexDirection="row" gap="$sm" flexWrap="wrap">
+            {availableTransitions.map((status) => (
+              <Button
+                key={status}
+                variant={status === 'published' ? 'primary' : 'outline'}
+                size="sm"
+                onPress={() => handleStatusChange(status)}
+                disabled={isUpdating || (status === 'published' && !canPublish)}
+              >
+                {status === 'published' ? 'Publish' : 
+                 status === 'review' ? 'Send for Review' :
+                 status === 'draft' ? 'Return to Draft' :
+                 'Archive'}
+              </Button>
+            ))}
+          </Stack>
+        </Stack>
+      )}
+
+      <Input
+        placeholder="Add a comment (optional)"
+        value={comment}
+        onChangeText={setComment}
+        multiline
+        numberOfLines={3}
+      />
+
+      {!canApprove && (
+        <Text fontSize="$sm" color="$neutral500" textAlign="center">
+          You don't have permission to change content status
+        </Text>
+      )}
+    </Stack>
+  );
 }
 ```
 
-### Social Media Integration
+## 📊 Content Analytics
+
+### Content Performance Tracking
 ```typescript
-interface SocialMediaIntegration {
-  platforms: [
-    'twitter',
-    'linkedin',
-    'facebook',
-    'instagram'
-  ];
-  auto_sharing: {
-    enabled: boolean;
-    platforms: string[];
-    custom_message: string;
-    image_selection: 'featured' | 'custom';
+// Track content views
+async function trackContentView(contentId: string, contentType: string) {
+  try {
+    await supabase.from('content_views').insert({
+      content_id: contentId,
+      content_type: contentType,
+      user_id: user?.id || null,
+      session_id: sessionId,
+      viewed_at: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('Failed to track content view:', error);
+  }
+}
+
+// Get content analytics
+async function getContentAnalytics(contentId: string) {
+  const { data: views } = await supabase
+    .from('content_views')
+    .select('*')
+    .eq('content_id', contentId);
+
+  const { data: engagement } = await supabase
+    .from('content_engagement')
+    .select('*')
+    .eq('content_id', contentId);
+
+  return {
+    totalViews: views?.length || 0,
+    uniqueViews: new Set(views?.map(v => v.user_id || v.session_id)).size,
+    averageTimeOnPage: engagement?.[0]?.average_time || 0,
+    bounceRate: engagement?.[0]?.bounce_rate || 0,
   };
 }
 ```
 
-### Content Distribution
+### SEO Management
 ```typescript
-interface ContentDistribution {
-  channels: [
-    'website',
-    'newsletter',
-    'social_media',
-    'syndication',
-    'guest_posting'
-  ];
-  audience_segments: [
-    'existing_clients',
-    'prospects',
-    'industry_peers',
-    'potential_partners'
-  ];
+// Generate SEO-friendly slugs
+function generateSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '') // Remove special characters
+    .replace(/\s+/g, '-') // Replace spaces with hyphens
+    .replace(/-+/g, '-') // Replace multiple hyphens with single
+    .trim();
 }
-```
 
-## 📱 Mobile Content Management
+// Validate SEO fields
+function validateSEO(seoTitle?: string, seoDescription?: string) {
+  const errors: string[] = [];
 
-### Mobile App Features
-```typescript
-interface MobileCMS {
-  content_creation: {
-    text_editor: boolean;
-    image_upload: boolean;
-    media_library: boolean;
-    draft_saving: boolean;
-  };
-  content_management: {
-    view_content: boolean;
-    edit_content: boolean;
-    publish_content: boolean;
-    analytics_view: boolean;
-  };
-  notifications: {
-    content_approval: boolean;
-    comment_notifications: boolean;
-    performance_alerts: boolean;
-  };
+  if (seoTitle && seoTitle.length > 60) {
+    errors.push('SEO title should be under 60 characters');
+  }
+
+  if (seoDescription && seoDescription.length > 160) {
+    errors.push('SEO description should be under 160 characters');
+  }
+
+  return errors;
 }
-```
 
-### Responsive Content
-```typescript
-interface ResponsiveContent {
-  breakpoints: {
-    mobile: '320px - 768px';
-    tablet: '768px - 1024px';
-    desktop: '1024px+';
-  };
-  content_adaptation: {
-    image_sizes: string[];
-    text_scaling: boolean;
-    layout_adjustments: boolean;
+// Generate meta tags
+function generateMetaTags(content: any) {
+  return {
+    title: content.seo_title || content.title,
+    description: content.seo_description || content.description,
+    keywords: content.seo_keywords?.join(', ') || '',
+    ogTitle: content.seo_title || content.title,
+    ogDescription: content.seo_description || content.description,
+    ogImage: content.featured_image_url,
+    twitterCard: 'summary_large_image',
   };
 }
 ```
 
-## 🔒 Content Security
+## 🔍 Content Search and Filtering
 
-### Access Control
+### Advanced Search Implementation
 ```typescript
-interface ContentAccessControl {
-  roles: {
-    admin: ['read', 'write', 'delete', 'publish'];
-    editor: ['read', 'write', 'publish'];
-    author: ['read', 'write'];
-    viewer: ['read'];
+// packages/ui/components/content/ContentSearch.tsx
+interface ContentSearchProps {
+  onSearch: (query: string, filters: SearchFilters) => void;
+  contentType?: string;
+}
+
+interface SearchFilters {
+  status?: string;
+  author?: string;
+  category?: string;
+  tags?: string[];
+  dateRange?: {
+    start: Date;
+    end: Date;
   };
-  content_permissions: {
-    public: 'everyone';
-    private: 'authenticated_users';
-    restricted: 'specific_users';
-    password_protected: 'password_required';
+}
+
+export function ContentSearch({ onSearch, contentType }: ContentSearchProps) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filters, setFilters] = useState<SearchFilters>({});
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+
+  const handleSearch = () => {
+    onSearch(searchQuery, filters);
   };
+
+  const handleFilterChange = (key: keyof SearchFilters, value: any) => {
+    setFilters(prev => ({ ...prev, [key]: value }));
+  };
+
+  return (
+    <Stack gap="$md">
+      {/* Basic Search */}
+      <Stack flexDirection="row" gap="$sm">
+        <Input
+          placeholder="Search content..."
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          flex={1}
+          leftIcon={<Icon name="search" size={20} />}
+        />
+        <Button onPress={handleSearch}>
+          Search
+        </Button>
+        <Button
+          variant="outline"
+          onPress={() => setIsAdvancedOpen(!isAdvancedOpen)}
+        >
+          {isAdvancedOpen ? 'Hide' : 'Advanced'} Filters
+        </Button>
+      </Stack>
+
+      {/* Advanced Filters */}
+      {isAdvancedOpen && (
+        <Stack
+          padding="$md"
+          backgroundColor="$neutral50"
+          borderRadius="$md"
+          gap="$md"
+        >
+          <Stack flexDirection="row" gap="$md">
+            <Select
+              label="Status"
+              value={filters.status}
+              onValueChange={(value) => handleFilterChange('status', value)}
+            >
+              <SelectItem value="draft">Draft</SelectItem>
+              <SelectItem value="review">Review</SelectItem>
+              <SelectItem value="published">Published</SelectItem>
+              <SelectItem value="archived">Archived</SelectItem>
+            </Select>
+
+            <Select
+              label="Category"
+              value={filters.category}
+              onValueChange={(value) => handleFilterChange('category', value)}
+            >
+              <SelectItem value="web-design">Web Design</SelectItem>
+              <SelectItem value="development">Development</SelectItem>
+              <SelectItem value="marketing">Marketing</SelectItem>
+            </Select>
+          </Stack>
+
+          <Input
+            label="Tags (comma-separated)"
+            placeholder="design, responsive, modern"
+            value={filters.tags?.join(', ') || ''}
+            onChangeText={(text) => handleFilterChange('tags', text.split(',').map(t => t.trim()))}
+          />
+
+          <Stack flexDirection="row" gap="$md">
+            <Input
+              label="Start Date"
+              type="date"
+              value={filters.dateRange?.start?.toISOString().split('T')[0] || ''}
+              onChangeText={(text) => {
+                const start = new Date(text);
+                handleFilterChange('dateRange', { ...filters.dateRange, start });
+              }}
+            />
+            <Input
+              label="End Date"
+              type="date"
+              value={filters.dateRange?.end?.toISOString().split('T')[0] || ''}
+              onChangeText={(text) => {
+                const end = new Date(text);
+                handleFilterChange('dateRange', { ...filters.dateRange, end });
+              }}
+            />
+          </Stack>
+        </Stack>
+      )}
+    </Stack>
+  );
 }
 ```
 
-### Content Backup
+## 🚨 Troubleshooting CMS Issues
+
+### Content Not Saving
 ```typescript
-interface ContentBackup {
-  frequency: 'daily' | 'weekly' | 'monthly';
-  retention: '30_days' | '90_days' | '1_year' | 'indefinite';
-  storage: 'local' | 'cloud' | 'hybrid';
-  versioning: boolean;
-  recovery: {
-    point_in_time: boolean;
-    selective_restore: boolean;
-    full_restore: boolean;
-  };
+// Check form validation
+const validationResult = createProjectSchema.safeParse(formData);
+if (!validationResult.success) {
+  console.error('Validation errors:', validationResult.error.errors);
+  return;
+}
+
+// Check user permissions
+const { data: profile } = await supabase
+  .from('profiles')
+  .select('role')
+  .eq('id', user.id)
+  .single();
+
+if (!['admin', 'manager', 'designer'].includes(profile.role)) {
+  throw new Error('Insufficient permissions');
+}
+
+// Check database connection
+const { error } = await supabase.from('projects').select('count');
+if (error) {
+  console.error('Database connection error:', error);
+  throw new Error('Database connection failed');
 }
 ```
 
-This content management system provides a comprehensive solution for agencies to manage their digital content, maintain quality standards, and optimize for search engines while ensuring efficient workflows and team collaboration.
+### Image Upload Issues
+```typescript
+// Check file size
+if (file.size > 10 * 1024 * 1024) { // 10MB
+  throw new Error('File too large');
+}
+
+// Check file type
+const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+if (!allowedTypes.includes(file.type)) {
+  throw new Error('File type not allowed');
+}
+
+// Check storage bucket permissions
+const { data: bucket } = await supabase.storage.getBucket('project-images');
+if (!bucket) {
+  throw new Error('Storage bucket not found');
+}
+
+// Check environment variables
+if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+  throw new Error('Missing Supabase configuration');
+}
+```
+
+### Rich Text Editor Problems
+```typescript
+// Check if editor is loaded
+if (!editor) {
+  console.error('Editor not initialized');
+  return;
+}
+
+// Check for CSS conflicts
+const editorStyles = `
+  .tox-tinymce {
+    border: none !important;
+    font-family: inherit !important;
+  }
+  
+  .tox .tox-toolbar {
+    background-color: #f8fafc !important;
+  }
+`;
+
+// Inject custom styles
+const styleElement = document.createElement('style');
+styleElement.textContent = editorStyles;
+document.head.appendChild(styleElement);
+
+// Check editor dependencies
+if (typeof window !== 'undefined' && !window.tinymce) {
+  console.error('TinyMCE not loaded');
+  // Load TinyMCE dynamically
+  const script = document.createElement('script');
+  script.src = 'https://cdn.tiny.cloud/1/your-api-key/tinymce/6/tinymce.min.js';
+  document.head.appendChild(script);
+}
+```
+
+## 📚 Related Files
+
+- `docs/project-structure.md` - Project organization and file locations
+- `docs/database-schema.md` - Database structure and relationships
+- `docs/api-endpoints.md` - API routes and validation
+- `docs/component-library.md` - UI component usage
